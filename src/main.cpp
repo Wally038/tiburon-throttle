@@ -1,0 +1,538 @@
+// Tiburon Railroad Museum - DCC-EX single-locomotive throttle
+//
+// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), ANO wheel on
+// I2C (#6310, staff-only, under a cover), slide pot (#4219) for speed, and
+// illuminated push buttons for power, direction, horn, headlight and stop.
+//
+// See README.md for wiring and operation.
+
+#include <Arduino.h>
+#include <DCCEXProtocol.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <Wire.h>
+
+#include "driver/rtc_io.h"
+#include "esp_sleep.h"
+
+#include "Battery.h"
+#include "Button.h"
+#include "Display.h"
+#include "NavWheel.h"
+#include "SpeedSlider.h"
+#include "config.h"
+
+// ---------------------------------------------------------------------------
+// Hardware objects
+// ---------------------------------------------------------------------------
+Display display;
+Battery battery;
+NavWheel wheel;
+SpeedSlider slider(PIN_SPEED_SLIDER, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
+
+Button btnPower(PIN_BTN_POWER);
+Button btnDirection(PIN_BTN_DIRECTION);
+Button btnHorn(PIN_BTN_HORN);
+Button btnStop(PIN_BTN_STOP);
+Button btnHeadlight(PIN_BTN_HEADLIGHT);
+
+WiFiClient client;
+DCCEXProtocol dccex;
+Preferences prefs;
+
+// ---------------------------------------------------------------------------
+// Throttle state
+// ---------------------------------------------------------------------------
+enum class AppState { Connecting, Running, Setup };
+AppState state = AppState::Connecting;
+AppState stateBeforeSetup = AppState::Connecting;
+
+Loco *loco = nullptr;
+int locoAddress = DEFAULT_LOCO_ADDRESS;
+Direction direction = Forward;
+int sentSpeed = 0;
+bool headlightOn = false;
+bool hornOn = false;
+
+// Safety interlock: after power-up, reconnecting, a STOP press or a loco
+// change, the train won't move until the slider has been brought back to 0.
+enum class LockReason { None, Startup, Stopped };
+LockReason lockReason = LockReason::Startup;
+
+unsigned long lastActivity = 0;
+unsigned long wifiStartedAt = 0;
+unsigned long lastConnectAttempt = 0;
+unsigned long lastDraw = 0;
+
+const char *notice = nullptr; // short-lived message on the bottom line
+unsigned long noticeUntil = 0;
+
+// Setup-mode editing state
+int editAddress = 0;
+int editCursor = 0; // 0 = ones, 1 = tens, ...
+constexpr int EDIT_DIGITS = 5;
+bool setupSelectArmed = false; // wait for the entering press to be released
+unsigned long setupLastInput = 0;
+bool setupHoldConsumed = false;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+void showNotice(const char *text, unsigned long ms = 2000) {
+  notice = text;
+  noticeUntil = millis() + ms;
+}
+
+bool isConnected() { return WiFi.status() == WL_CONNECTED && client.connected(); }
+
+int dirParam(Direction d) { return d == Forward ? 1 : 0; }
+
+/// Send a throttle command straight away (not via the library's batched
+/// update), used where the command must go out before something else happens.
+void sendImmediateThrottle(int address, int speed, Direction d) {
+  char cmd[24];
+  snprintf(cmd, sizeof cmd, "t %d %d %d", address, speed, dirParam(d));
+  dccex.sendCommand(cmd);
+}
+
+void sendImmediateFunction(int address, int function, bool on) {
+  char cmd[24];
+  snprintf(cmd, sizeof cmd, "F %d %d %d", address, function, on ? 1 : 0);
+  dccex.sendCommand(cmd);
+}
+
+void lockSlider(LockReason reason) {
+  lockReason = reason;
+  sentSpeed = 0;
+}
+
+void setHeadlight(bool on) {
+  headlightOn = on;
+  if (!isConnected())
+    return;
+  if (on)
+    dccex.functionOn(loco, HEADLIGHT_FUNCTION);
+  else
+    dccex.functionOff(loco, HEADLIGHT_FUNCTION);
+}
+
+int powerOf10(int n) {
+  int v = 1;
+  while (n-- > 0)
+    v *= 10;
+  return v;
+}
+
+// ---------------------------------------------------------------------------
+// Power off (deep sleep). The power button wakes the throttle; waking
+// restarts the firmware from setup().
+// ---------------------------------------------------------------------------
+[[noreturn]] void powerDown(const char *reason) {
+  Serial.printf("Powering off: %s\n", reason);
+  display.showMessage("Powering off", reason);
+
+  if (isConnected()) {
+    if (hornOn)
+      sendImmediateFunction(locoAddress, HORN_FUNCTION, false);
+    sendImmediateThrottle(locoAddress, 0, direction);
+    client.flush();
+    delay(150);
+    client.stop();
+  }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+
+  delay(1500); // let people read the message
+  display.powerOff();
+
+  for (uint8_t pin : {PIN_LED_POWER, PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP})
+    digitalWrite(pin, LOW);
+
+  // Don't go to sleep while the power button is still held, or it would
+  // wake straight back up.
+  while (digitalRead(PIN_BTN_POWER) == LOW)
+    delay(10);
+  delay(50);
+
+#if defined(NEOPIXEL_POWER)
+  digitalWrite(NEOPIXEL_POWER, LOW); // on-board NeoPixel isn't used
+#endif
+#if defined(PIN_I2C_POWER)
+  // Cut power to the STEMMA QT devices (OLED and encoder).
+  digitalWrite(PIN_I2C_POWER, LOW);
+#endif
+
+  gpio_num_t wakePin = static_cast<gpio_num_t>(PIN_BTN_POWER);
+  rtc_gpio_pullup_en(wakePin);
+  rtc_gpio_pulldown_dis(wakePin);
+  esp_sleep_enable_ext0_wakeup(wakePin, 0); // wake when pressed (low)
+  esp_deep_sleep_start();
+  while (true) {
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Locomotive address
+// ---------------------------------------------------------------------------
+void selectLoco(int address) {
+  if (loco) {
+    if (isConnected()) {
+      // Make sure the previous loco is left stopped with its horn off.
+      if (hornOn)
+        sendImmediateFunction(loco->getAddress(), HORN_FUNCTION, false);
+      sendImmediateThrottle(loco->getAddress(), 0, direction);
+    }
+    delete loco;
+  }
+  locoAddress = address;
+  loco = new Loco(locoAddress, LocoSource::LocoSourceEntry);
+  direction = Forward;
+  hornOn = false;
+  lockSlider(LockReason::Startup);
+  if (isConnected()) {
+    dccex.setThrottle(loco, 0, direction);
+    setHeadlight(HEADLIGHT_ON_AT_CONNECT);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connection handling
+// ---------------------------------------------------------------------------
+void startWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false); // lower latency for throttle commands
+  char host[24];
+  snprintf(host, sizeof host, "throttle-%d", locoAddress);
+  WiFi.setHostname(host);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  wifiStartedAt = millis();
+}
+
+void onConnected() {
+  Serial.println("Connected to EX-CommandStation");
+  dccex.connect(&client);
+  lockSlider(LockReason::Startup);
+  dccex.setThrottle(loco, 0, direction);
+  setHeadlight(headlightOn || HEADLIGHT_ON_AT_CONNECT);
+  state = AppState::Running;
+}
+
+void handleConnecting() {
+  if (WiFi.status() != WL_CONNECTED) {
+    // Restart the WiFi join if it has been stuck for a while.
+    if (millis() - wifiStartedAt > 20000) {
+      WiFi.disconnect();
+      startWiFi();
+    }
+    return;
+  }
+  if (millis() - lastConnectAttempt < 2000)
+    return;
+  lastConnectAttempt = millis();
+  if (client.connect(COMMANDSTATION_IP, COMMANDSTATION_PORT, 2000))
+    onConnected();
+}
+
+void drawConnecting() {
+  char line2[40];
+  if (WiFi.status() != WL_CONNECTED) {
+    snprintf(line2, sizeof line2, "%s", WIFI_SSID);
+    display.showConnecting(locoAddress, "Joining WiFi...", line2, battery.percent(), battery.charging());
+  } else {
+    snprintf(line2, sizeof line2, "%s:%d", COMMANDSTATION_IP, COMMANDSTATION_PORT);
+    display.showConnecting(locoAddress, "Finding trains...", line2, battery.percent(), battery.charging());
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Normal running: guest controls
+// ---------------------------------------------------------------------------
+void handleRunning() {
+  if (!isConnected()) {
+    Serial.println("Lost connection");
+    client.stop();
+    hornOn = false;
+    lockSlider(LockReason::Startup);
+    state = AppState::Connecting;
+    return;
+  }
+  dccex.check();
+
+  // STOP: emergency-stop this loco only, then require the slider back at 0.
+  if (btnStop.pressed()) {
+    sendImmediateThrottle(locoAddress, -1, direction); // DCC-EX: speed -1 = emergency stop
+    dccex.setThrottle(loco, 0, direction);
+    lockSlider(LockReason::Stopped);
+  }
+
+  // Speed slider.
+  if (lockReason != LockReason::None) {
+    if (slider.speed() == 0) {
+      lockReason = LockReason::None;
+    }
+  } else if (slider.changed() && slider.speed() != sentSpeed) {
+    sentSpeed = slider.speed();
+    dccex.setThrottle(loco, sentSpeed, direction);
+  }
+
+  // Direction: only while stopped.
+  if (btnDirection.pressed()) {
+    if (sentSpeed == 0) {
+      direction = (direction == Forward) ? Reverse : Forward;
+      dccex.setThrottle(loco, 0, direction);
+    } else {
+      showNotice("Stop train first");
+    }
+  }
+
+  // Horn: sounds while held.
+  if (btnHorn.pressed() && !hornOn) {
+    hornOn = true;
+    dccex.functionOn(loco, HORN_FUNCTION);
+  } else if (btnHorn.released() && hornOn) {
+    hornOn = false;
+    dccex.functionOff(loco, HORN_FUNCTION);
+  }
+
+  // Headlight toggle.
+  if (btnHeadlight.pressed())
+    setHeadlight(!headlightOn);
+}
+
+void drawRunning() {
+  ThrottleView v;
+  v.address = locoAddress;
+  v.speed = sentSpeed;
+  v.forward = (direction == Forward);
+  v.headlightOn = headlightOn;
+  v.batteryPercent = battery.percent();
+  v.charging = battery.charging();
+
+  static char idleText[32];
+  unsigned long idleFor = millis() - lastActivity;
+  bool lowBattery = battery.percent() >= 0 && battery.percent() <= BATTERY_WARN_PERCENT && !battery.charging();
+
+  if (notice && millis() < noticeUntil) {
+    v.message = notice;
+  } else if (idleFor + IDLE_WARNING_MS >= IDLE_TIMEOUT_MS) {
+    unsigned long left = (IDLE_TIMEOUT_MS - min(idleFor, IDLE_TIMEOUT_MS) + 999) / 1000;
+    snprintf(idleText, sizeof idleText, "Sleeping in %lus", left);
+    v.message = idleText;
+    v.messageInverted = true;
+  } else if (lockReason != LockReason::None && slider.speed() != 0) {
+    v.message = (lockReason == LockReason::Stopped) ? "STOPPED: slide to 0" : "Slide speed to 0";
+    v.messageInverted = true;
+  } else if (lowBattery && (millis() / 2000) % 2) {
+    v.message = "BATTERY LOW";
+    v.messageInverted = true;
+  }
+  display.showThrottle(v);
+}
+
+// ---------------------------------------------------------------------------
+// Setup mode: staff set the loco address with the covered ANO wheel.
+// ---------------------------------------------------------------------------
+void enterSetup() {
+  stateBeforeSetup = state;
+  if (state == AppState::Running && sentSpeed != 0) {
+    dccex.setThrottle(loco, 0, direction);
+    lockSlider(LockReason::Startup);
+  }
+  editAddress = locoAddress;
+  editCursor = 0;
+  setupSelectArmed = false;
+  setupLastInput = millis();
+  state = AppState::Setup;
+}
+
+void leaveSetup(bool save) {
+  state = (stateBeforeSetup == AppState::Running && isConnected()) ? AppState::Running : AppState::Connecting;
+  if (save && editAddress != locoAddress) {
+    prefs.putInt("addr", editAddress);
+    selectLoco(editAddress);
+    showNotice("Address saved");
+  } else if (save) {
+    showNotice("No change");
+  } else {
+    showNotice("Setup cancelled");
+  }
+}
+
+void handleSetup() {
+  if (isConnected())
+    dccex.check();
+
+  if (wheel.activity())
+    setupLastInput = millis();
+  if (millis() - setupLastInput > SETUP_TIMEOUT_MS) {
+    leaveSetup(false);
+    return;
+  }
+
+  // Ignore the Select press that opened setup until it's released.
+  if (!setupSelectArmed) {
+    if (!wheel.isDown(NavWheel::Select))
+      setupSelectArmed = true;
+    return;
+  }
+
+  int step = powerOf10(editCursor);
+  int delta = wheel.turned();
+  if (wheel.pressed(NavWheel::Up))
+    delta++;
+  if (wheel.pressed(NavWheel::Down))
+    delta--;
+  if (delta) {
+    long next = long(editAddress) + long(delta) * step;
+    editAddress = constrain(next, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
+  }
+  if (wheel.pressed(NavWheel::Left) && editCursor < EDIT_DIGITS - 1)
+    editCursor++;
+  if (wheel.pressed(NavWheel::Right) && editCursor > 0)
+    editCursor--;
+
+  if (wheel.pressed(NavWheel::Select))
+    leaveSetup(true);
+}
+
+void drawSetup() {
+  char ip[20] = "";
+  if (WiFi.status() == WL_CONNECTED)
+    snprintf(ip, sizeof ip, "%s", WiFi.localIP().toString().c_str());
+  display.showSetup(editAddress, editCursor, EDIT_DIGITS, ip[0] ? ip : nullptr);
+}
+
+// ---------------------------------------------------------------------------
+// Button LEDs
+// ---------------------------------------------------------------------------
+void updateLeds() {
+  bool running = (state == AppState::Running);
+  bool blink = (millis() / 400) % 2;
+  digitalWrite(PIN_LED_POWER, HIGH);
+  digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
+  digitalWrite(PIN_LED_DIRECTION, running);
+  digitalWrite(PIN_LED_HORN, running);
+  // STOP blinks while waiting for the slider to come back to zero.
+  bool waiting = lockReason != LockReason::None && slider.speed() != 0;
+  digitalWrite(PIN_LED_STOP, running && (waiting ? blink : true));
+}
+
+// ---------------------------------------------------------------------------
+// Arduino entry points
+// ---------------------------------------------------------------------------
+void setup() {
+  // Light the power button first so it's obvious the press worked.
+  pinMode(PIN_LED_POWER, OUTPUT);
+  digitalWrite(PIN_LED_POWER, HIGH);
+  for (uint8_t pin : {PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP}) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, LOW);
+  }
+
+  // The wake pin was configured as an RTC pin for deep sleep; hand it back.
+  rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BTN_POWER));
+
+  Serial.begin(115200);
+  Serial.printf("\nTiburon throttle %s\n", FIRMWARE_VERSION);
+
+#if defined(PIN_I2C_POWER)
+  pinMode(PIN_I2C_POWER, OUTPUT);
+  digitalWrite(PIN_I2C_POWER, HIGH);
+  delay(20);
+#endif
+  Wire.begin();
+  Wire.setClock(400000);
+
+  for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
+    b->begin();
+  // The press that woke us must not immediately count as "hold to power off".
+  btnPower.suppressCurrentPress();
+
+  if (!display.begin(OLED_ADDRESS_PRIMARY, OLED_ADDRESS_SECONDARY))
+    Serial.println("OLED not found");
+  display.showSplash(FIRMWARE_VERSION);
+
+  battery.begin();
+  if (!wheel.begin(ANO_ADDRESS))
+    Serial.println("ANO encoder not found (setup mode unavailable)");
+  slider.begin();
+
+  prefs.begin("throttle", false);
+  int saved = prefs.getInt("addr", DEFAULT_LOCO_ADDRESS);
+  if (saved < MIN_LOCO_ADDRESS || saved > MAX_LOCO_ADDRESS)
+    saved = DEFAULT_LOCO_ADDRESS;
+  locoAddress = saved;
+  loco = new Loco(locoAddress, LocoSource::LocoSourceEntry);
+  Serial.printf("Loco address %d\n", locoAddress);
+
+  dccex.setLogStream(&Serial);
+  delay(800); // show the splash briefly
+  startWiFi();
+  lastActivity = millis();
+}
+
+void loop() {
+  for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
+    b->update();
+  slider.update();
+  wheel.update();
+  battery.update();
+
+  // Anything a person does counts as activity for the idle timer.
+  if (btnPower.isDown() || btnDirection.isDown() || btnHorn.isDown() || btnStop.isDown() || btnHeadlight.isDown() ||
+      slider.changed() || wheel.activity())
+    lastActivity = millis();
+
+  // Power button: hold to switch off.
+  if (btnPower.heldOnce(POWER_HOLD_MS))
+    powerDown("Goodbye!");
+
+  if (millis() - lastActivity >= IDLE_TIMEOUT_MS)
+    powerDown("Idle for 5 minutes");
+
+  // Battery protection. Gauges can report 0% for a moment after power-up, so
+  // wait 10 s and require the cell voltage to agree before acting.
+  if (millis() > 10000 && battery.present() && battery.percent() >= 0 &&
+      battery.percent() <= BATTERY_CUTOFF_PERCENT && battery.voltage() > 0.5f &&
+      battery.voltage() < BATTERY_CUTOFF_VOLTS && !battery.charging())
+    powerDown("Battery empty");
+
+  // Staff setup: hold the (covered) wheel's centre button.
+  if (state != AppState::Setup && wheel.present()) {
+    if (wheel.heldFor(NavWheel::Select) >= SETUP_HOLD_MS && !setupHoldConsumed) {
+      setupHoldConsumed = true;
+      enterSetup();
+    }
+  }
+  if (!wheel.isDown(NavWheel::Select))
+    setupHoldConsumed = false;
+
+  switch (state) {
+  case AppState::Connecting:
+    handleConnecting();
+    break;
+  case AppState::Running:
+    handleRunning();
+    break;
+  case AppState::Setup:
+    handleSetup();
+    break;
+  }
+
+  updateLeds();
+
+  if (millis() - lastDraw >= 100) {
+    lastDraw = millis();
+    switch (state) {
+    case AppState::Connecting:
+      drawConnecting();
+      break;
+    case AppState::Running:
+      drawRunning();
+      break;
+    case AppState::Setup:
+      drawSetup();
+      break;
+    }
+  }
+}
