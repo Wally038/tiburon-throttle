@@ -490,12 +490,10 @@ void loop() {
   if (millis() - lastActivity >= IDLE_TIMEOUT_MS)
     powerDown("Idle for 5 minutes");
 
-  // Battery protection. Gauges can report 0% for a moment after power-up, so
-  // wait 10 s and require the cell voltage to agree before acting.
-  if (millis() > 10000 && battery.present() && battery.percent() >= 0 &&
-      battery.percent() <= BATTERY_CUTOFF_PERCENT && battery.voltage() > 0.5f &&
-      battery.voltage() < BATTERY_CUTOFF_VOLTS && !battery.charging())
-    powerDown("Battery empty");
+  // Battery protection. The battery class only reports empty after several
+  // low readings in a row; also give the readings 10 s to settle after boot.
+  if (millis() > 10000 && battery.empty())
+    powerDown("Batteries flat");
 
   // Staff setup: hold the (covered) wheel's centre button.
   if (state != AppState::Setup && wheel.present()) {

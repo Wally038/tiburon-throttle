@@ -60,11 +60,30 @@
 #ifndef POWER_HOLD_MS
 #define POWER_HOLD_MS 1500UL
 #endif
-// Battery percentage below which a warning is shown, and at which the
-// throttle switches itself off to protect the LiPo.
+// ----- Battery ---------------------------------------------------------------
+// BATTERY_NIMH_3AA: three rechargeable NiMH AA cells in a holder plugged
+//                   into the Feather's JST battery connector (default).
+// BATTERY_LIPO:     a single 3.7 V LiPo cell, charged by the Feather.
+#define BATTERY_NIMH_3AA 1
+#define BATTERY_LIPO 2
+#ifndef BATTERY_TYPE
+#define BATTERY_TYPE BATTERY_NIMH_3AA
+#endif
+
+// Show "BATTERY LOW" at or below this percentage.
+#ifndef BATTERY_WARN_PERCENT
 #define BATTERY_WARN_PERCENT 15
-#define BATTERY_CUTOFF_PERCENT 3
-#define BATTERY_CUTOFF_VOLTS 3.45f
+#endif
+// Switch off when the smoothed pack voltage stays below this. For 3 x NiMH
+// this is 1.1 V per cell: lower than that, the Feather's 3.3 V regulator
+// can't keep WiFi running reliably, and the cells are nearly flat anyway.
+#ifndef BATTERY_CUTOFF_VOLTS
+#if BATTERY_TYPE == BATTERY_NIMH_3AA
+#define BATTERY_CUTOFF_VOLTS 3.30f
+#else
+#define BATTERY_CUTOFF_VOLTS 3.40f
+#endif
+#endif
 
 // ----- Speed slider ---------------------------------------------------------
 // Raw ADC readings (0-4095) treated as the ends of travel. Readings beyond

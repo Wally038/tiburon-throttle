@@ -12,3 +12,4 @@
 // #define HORN_FUNCTION 2
 // #define HEADLIGHT_ON_AT_CONNECT true
 // #define SLIDER_INVERT false
+// #define BATTERY_TYPE BATTERY_LIPO   // default is BATTERY_NIMH_3AA

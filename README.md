@@ -12,7 +12,7 @@ library but is written from scratch around physical controls instead of menus.
 ## Features
 
 - **Screen:** cab number, speed (percent and bar), direction (arrow plus FWD/REV),
-  battery level with a charging indicator, and headlight state.
+  battery level, and headlight state.
 - **Slider sets speed.** After power-on, reconnecting, a STOP press or an
   address change, the train won't move until the slider has gone back to 0.
 - **Direction button** works only while stopped. Otherwise the screen shows "Stop train first".
@@ -23,7 +23,8 @@ library but is written from scratch around physical controls instead of menus.
 - **Idle shutdown:** after 5 minutes with no input, a 30-second countdown shows,
   then the loco is stopped and the throttle switches itself off (deep sleep,
   with the screen and encoder unpowered).
-- **Low battery:** a warning shows at 15%. Below 3% the throttle switches off.
+- **Low battery:** "BATTERY LOW" flashes at 15%. When the AA pack is flat
+  (below 3.3 V) the throttle stops the loco and switches itself off.
 - **Staff setup:** the loco address is set with the covered ANO wheel and stored in flash.
 
 ## Parts (per throttle)
@@ -31,7 +32,8 @@ library but is written from scratch around physical controls instead of menus.
 | Qty | Part | Adafruit # |
 |---|---|---|
 | 1 | ESP32-S3 Feather, 4MB Flash / 2MB PSRAM, STEMMA QT | 5477 |
-| 1 | LiPo battery with JST-PH connector, 3.7 V, about 1200 mAh | e.g. 258 |
+| 1 | 3 x AA battery holder with on/off switch and JST-PH plug | 4779 (or 3287 with belt clip) |
+| 3 | Rechargeable NiMH AA cells (low self-discharge, e.g. Eneloop) | |
 | 1 | Monochrome 1.3" 128x64 OLED, STEMMA QT | 938 |
 | 1 | ANO rotary navigation encoder to I2C adapter (assembled) | 6310 |
 | 1 | Rugged metal pushbutton, green LED ring, momentary (POWER) | 560 |
@@ -64,7 +66,7 @@ the internal pull-ups. The Feather's pin labels are shown in quotes.
 | Horn button LED + | "A1" | 17 | |
 | Stop button LED + | "A2" | 16 | |
 | Slider wiper (middle pin) | "A5" | 8 | Slider ends go to **3V** and **GND** |
-| Battery | JST battery port | | Charges whenever USB-C is plugged in |
+| 3 x AA pack | JST battery port | | See the warnings under Power |
 
 Pins "A3", "A4", TX, RX, SCK, MOSI and MISO are left free for later.
 
@@ -80,11 +82,47 @@ swap the two end wires or set `SLIDER_INVERT true` in `myConfig.h`.
 
 ### Power
 
-There's no separate power switch. When "off", the ESP32 is in deep sleep
-and the I2C power rail (OLED and encoder) and button LEDs are switched off.
-The throttle then draws very little, so a charged 1200 mAh battery should
-last weeks in standby. Pressing the power button wakes it and it reconnects.
-For long-term storage, unplug the battery or add an inline slide switch.
+The throttle runs on **three rechargeable NiMH AA cells** in a holder
+plugged into the Feather's JST battery connector (3.6 V nominal, up to about
+4.2 V fresh off the charger). The Feather's 3.3 V regulator runs from that
+directly.
+
+> **Important: switch the AA pack off (or unplug it) before connecting USB.**
+> The Feather's built-in charger is designed only for LiPo cells. If USB is
+> plugged in while the AA pack is connected, it will try to charge the AAs as if
+> they were a LiPo. That isn't safe for NiMH cells, and alkaline cells must
+> never be charged. Charge the AAs in an external NiMH charger. When
+> programming the throttle, turn the holder's switch to OFF first; the Feather
+> runs from USB alone.
+
+> **Check the plug polarity before connecting.** Adafruit's 3 x AA holders
+> (#4779, #3287) use the same polarity as their LiPo batteries and plug straight
+> in. Many other AA holders with JST plugs are wired the other way round, and
+> reversed polarity will destroy the Feather. With any other holder, check the
+> red (+) wire lines up with the **+** mark printed beside the Feather's battery
+> connector before plugging in.
+
+**Battery level:** the Feather's battery monitor chip estimates percentage
+for a LiPo, which is wrong for NiMH. The firmware therefore works out the
+percentage from the pack voltage, using a typical NiMH discharge curve
+(`src/Battery.cpp`). NiMH holds about 1.2 V per cell for most of its life and
+then drops fast, so expect the reading to sit in the middle for a long time
+and then fall quickly near the end. It reaches 0% at 3.3 V (1.1 V per
+cell), where the throttle switches off. Below that, the regulator can't
+reliably keep WiFi running.
+
+Non-rechargeable alkaline AAs will also run the throttle (they start higher,
+around 4.5–4.8 V, which the Feather tolerates), but the percentage shown will
+be less accurate. **Never plug in USB with alkalines connected.**
+
+**Off and standby:** when "off", the ESP32 is in deep sleep and the I2C power
+rail (OLED and encoder) and button LEDs are switched off. The standby drain
+is small next to the cells' own self-discharge, so a throttle left "off"
+overnight is fine. For storage, or when swapping cells, use the holder's
+on/off switch.
+
+To go back to a LiPo battery instead, set `BATTERY_TYPE BATTERY_LIPO` in
+`include/myConfig.h`. The Feather will then charge it over USB-C.
 
 ## Building and flashing
 
@@ -159,6 +197,6 @@ so they survive updates. Settings you might change:
 | `src/Display.*` | Screen layouts (U8g2, SSD1306) |
 | `src/SpeedSlider.*` | Filtered, jitter-free slider reading |
 | `src/NavWheel.*` | ANO wheel over I2C (Adafruit seesaw) |
-| `src/Battery.*` | MAX17048 / LC709203F battery monitor |
+| `src/Battery.*` | Pack voltage and percentage (NiMH curve; MAX17048 / LC709203F) |
 | `src/Button.h` | Debounced buttons with hold detection |
 | `include/config.h` | Pins and tunable settings |
