@@ -60,7 +60,7 @@ the internal pull-ups. The Feather's pin labels are shown in quotes.
 | Function | Feather pin | GPIO | Notes |
 |---|---|---|---|
 | OLED + ANO encoder | STEMMA QT port | SDA 3 / SCL 4 | Chain the OLED and ANO adapter with STEMMA QT cables |
-| Power button switch | "5" | 5 | Also wakes the throttle from sleep |
+| Power button switch | "5" | 5 | **NO** terminal to pin 5, **C** to GND, **NC** not used. Also wakes the throttle from sleep |
 | Direction button switch | "6" | 6 | |
 | Horn button switch | "9" | 9 | |
 | Stop button switch | "10" | 10 | |

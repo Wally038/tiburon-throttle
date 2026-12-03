@@ -111,10 +111,15 @@ for k, (name, part, col, swp, ledp, ledlbl, from_left) in enumerate(buttons):
     text(BX + 14, y + 39, part, 11, "start", fill="#555")
     sy, ly = y + 64, y + 92
     # terminals on the left edge: switch and LED+
-    dot(BX, sy, 4.5); text(BX + 10, sy + 4, f"switch: pin {swp}", 11, "start", "bold", SW_COLOR)
+    is_power = (name == "POWER")
+    sw_lbl = f"NO: pin {swp}" if is_power else f"switch: pin {swp}"
+    dot(BX, sy, 4.5); text(BX + 10, sy + 4, sw_lbl, 11, "start", "bold", SW_COLOR)
     dot(BX, ly, 4.5); text(BX + 10, ly + 4, f"LED +: pin {ledlbl}", 11, "start", "bold", LED_COLOR)
     # other switch lug and LED- go to GND
-    text(BX + 182, sy + 4, "other lug", 11, "end", fill="#555")
+    text(BX + 182, sy + 4, "C (common)" if is_power else "other lug", 11, "end", fill="#555")
+    if is_power:
+        # The #560 has a changeover switch: C, NO and NC. NC stays unconnected.
+        text(BX + 182, y + 22, "NC: not used", 11, "end", "bold", "#c0262d")
     text(BX + 182, ly + 4, "LED -", 11, "end", fill="#555")
     ground(BX + 186, sy - 4, "right")
     ground(BX + 186, ly - 4, "right")
