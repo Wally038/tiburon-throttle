@@ -403,12 +403,47 @@ void drawSetup() {
 }
 
 // ---------------------------------------------------------------------------
+// Start-up diagnostics: list what's on the I2C bus (OLED, encoder, battery
+// monitor) on the serial monitor.
+// ---------------------------------------------------------------------------
+void scanI2C() {
+  Serial.println("I2C devices found:");
+  int found = 0;
+  for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() != 0)
+      continue;
+    const char *name = "";
+    switch (addr) {
+    case OLED_ADDRESS_PRIMARY:
+    case OLED_ADDRESS_SECONDARY:
+      name = "OLED display";
+      break;
+    case ANO_ADDRESS:
+      name = "ANO encoder wheel";
+      break;
+    case 0x36:
+      name = "MAX17048 battery monitor (on the Feather)";
+      break;
+    case 0x0B:
+      name = "LC709203F battery monitor (on the Feather)";
+      break;
+    }
+    Serial.printf("  0x%02X %s\n", addr, name);
+    found++;
+  }
+  if (!found)
+    Serial.println("  none - check the STEMMA QT cables");
+}
+
+// ---------------------------------------------------------------------------
 // Button LEDs
 // ---------------------------------------------------------------------------
 void updateLeds() {
   bool running = (state == AppState::Running);
   bool blink = (millis() / 400) % 2;
-  digitalWrite(PIN_LED_POWER, HIGH);
+  // Power light stays on; it flashes quickly if the screen wasn't found.
+  digitalWrite(PIN_LED_POWER, display.present() ? HIGH : ((millis() / 150) % 2));
   digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
   digitalWrite(PIN_LED_DIRECTION, running);
   digitalWrite(PIN_LED_HORN, running);
@@ -433,6 +468,10 @@ void setup() {
   rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BTN_POWER));
 
   Serial.begin(115200);
+  // Give the serial monitor a moment to connect so start-up messages aren't
+  // lost (no wait when USB isn't connected).
+  while (!Serial && millis() < 1500)
+    delay(10);
   Serial.printf("\nTiburon throttle %s\n", FIRMWARE_VERSION);
 
 #if defined(PIN_I2C_POWER)
@@ -442,6 +481,7 @@ void setup() {
 #endif
   Wire.begin();
   Wire.setClock(400000);
+  scanI2C();
 
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->begin();
@@ -449,7 +489,7 @@ void setup() {
   btnPower.suppressCurrentPress();
 
   if (!display.begin(OLED_ADDRESS_PRIMARY, OLED_ADDRESS_SECONDARY))
-    Serial.println("OLED not found");
+    Serial.println("OLED not found at 0x3D or 0x3C - the power light will flash quickly");
   display.showSplash(FIRMWARE_VERSION);
 
   battery.begin();

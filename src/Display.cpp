@@ -14,11 +14,18 @@ constexpr const uint8_t *FONT_BIG_DIGITS = u8g2_font_logisoso24_tn;
 } // namespace
 
 bool Display::begin(uint8_t primaryAddress, uint8_t secondaryAddress) {
+  // The OLED's power-on reset circuit can hold it off the bus for a moment
+  // after the I2C power is switched on, so keep trying for a short while.
   uint8_t addr = 0;
-  if (i2cDevicePresent(primaryAddress))
-    addr = primaryAddress;
-  else if (i2cDevicePresent(secondaryAddress))
-    addr = secondaryAddress;
+  unsigned long start = millis();
+  while (!addr && millis() - start < 500) {
+    if (i2cDevicePresent(primaryAddress))
+      addr = primaryAddress;
+    else if (i2cDevicePresent(secondaryAddress))
+      addr = secondaryAddress;
+    else
+      delay(20);
+  }
   if (!addr)
     return _present = false;
 
