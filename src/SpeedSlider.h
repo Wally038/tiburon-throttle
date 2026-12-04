@@ -14,6 +14,9 @@ public:
   /// Current speed step, 0..maxSpeed.
   int speed() const { return _speed; }
 
+  /// Smoothed raw ADC reading (0-4095), for diagnostics and calibration.
+  int raw() const { return int(_filtered); }
+
   /// True when the speed step changed in the last update().
   bool changed() const { return _changed; }
 

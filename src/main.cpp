@@ -518,6 +518,17 @@ void loop() {
   wheel.update();
   battery.update();
 
+  // Diagnostics: report the slider's raw reading on the serial monitor when
+  // it moves. Use these numbers to set SLIDER_RAW_MIN / SLIDER_RAW_MAX.
+  static int lastRawPrinted = -1000;
+  static unsigned long lastRawPrintAt = 0;
+  if (abs(slider.raw() - lastRawPrinted) > 40 && millis() - lastRawPrintAt > 250) {
+    lastRawPrinted = slider.raw();
+    lastRawPrintAt = millis();
+    Serial.printf("Slider raw %4d -> speed %3d%s\n", slider.raw(), slider.speed(),
+                  lockReason != LockReason::None ? "  (waiting for slider at 0)" : "");
+  }
+
   // Anything a person does counts as activity for the idle timer.
   if (btnPower.isDown() || btnDirection.isDown() || btnHorn.isDown() || btnStop.isDown() || btnHeadlight.isDown() ||
       slider.changed() || wheel.activity())
