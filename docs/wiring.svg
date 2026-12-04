@@ -179,8 +179,8 @@
 <rect x='960' y='770' width='300' height='112' rx='6' fill='#fff' stroke='#444' stroke-width='1.5' />
 <text x='974' y='792' font-size='15' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif' >3 x AA NiMH HOLDER</text>
 <text x='974' y='809' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >#4779 / #3287, on/off switch, JST-PH</text>
-<text x='974' y='828' font-size='12' text-anchor='start' font-weight='bold' fill='#c0262d' font-family='Helvetica, Arial, sans-serif' >Switch OFF before plugging in USB!</text>
-<text x='974' y='846' font-size='11' text-anchor='start' font-weight='normal' fill='#c0262d' font-family='Helvetica, Arial, sans-serif' >Third-party holder? Check polarity.</text>
+<text x='974' y='828' font-size='12' text-anchor='start' font-weight='bold' fill='#c0262d' font-family='Helvetica, Arial, sans-serif' >+ lead goes via the USB cut-off relay</text>
+<text x='974' y='846' font-size='11' text-anchor='start' font-weight='normal' fill='#c0262d' font-family='Helvetica, Arial, sans-serif' >(docs/usb-cutoff.svg). Check polarity.</text>
 <polyline points='687,186 687,88 946,88 946,804 960,804' fill='none' stroke='#d22' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
 <polyline points='667,186 667,76 952,76 952,824 960,824' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
 <text x='974' y='868' font-size='11' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >Red (+) and black (-) plug into BATT.</text>

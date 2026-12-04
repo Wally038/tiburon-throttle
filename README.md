@@ -44,6 +44,9 @@ library but is written from scratch around physical controls instead of menus.
 | 1 | 16 mm illuminated pushbutton, **yellow**, momentary (HEADLIGHT) | choose the yellow version |
 | 1 | Slide potentiometer, 75 mm, 10 kΩ | 4219 |
 | 2 | STEMMA QT / Qwiic cables | e.g. 4210 |
+| 1 | Relay, 5 V coil, DPDT, **non-latching**: Panasonic TQ2-5V (through-hole), for the USB battery cut-off | |
+| 1 | Diode 1N4148 or 1N4001 (across the relay coil) | |
+| 1 | JST-PH 2-pin battery extension lead to splice the relay into, small perfboard, heat-shrink | |
 
 Some early ESP32-S3 Feathers have an LC709203F battery monitor instead of a
 MAX17048. The firmware detects either one.
@@ -72,7 +75,7 @@ the internal pull-ups. The Feather's pin labels are shown in quotes.
 | Horn button LED + | "A1" | 17 | |
 | Stop button LED + | "A2" | 16 | |
 | Slider wiper (middle pin) | "A5" | 8 | Slider ends go to **3V** and **GND** |
-| 3 x AA pack | JST battery port | | See the warnings under Power |
+| 3 x AA pack | JST battery port, **through the USB cut-off relay** | | See [USB battery cut-off](#usb-battery-cut-off) |
 
 Pins "A3", "A4", TX, RX, SCK, MOSI and MISO are left free for later.
 
@@ -93,13 +96,12 @@ plugged into the Feather's JST battery connector (3.6 V nominal, up to about
 4.2 V fresh off the charger). The Feather's 3.3 V regulator runs from that
 directly.
 
-> **Important: switch the AA pack off (or unplug it) before connecting USB.**
-> The Feather's built-in charger is designed only for LiPo cells. If USB is
-> plugged in while the AA pack is connected, it will try to charge the AAs as if
-> they were a LiPo. That isn't safe for NiMH cells, and alkaline cells must
-> never be charged. Charge the AAs in an external NiMH charger. When
-> programming the throttle, turn the holder's switch to OFF first; the Feather
-> runs from USB alone.
+> **The Feather's built-in charger is designed only for LiPo cells.** If USB
+> were plugged in with the AA pack connected, it would try to charge the AAs as
+> if they were a LiPo. That isn't safe for NiMH cells, and alkaline cells must
+> never be charged. Each throttle therefore has a **USB battery cut-off**
+> (below) that disconnects the AAs automatically whenever USB is plugged in.
+> Charge the AAs in an external NiMH charger.
 
 > **Check the plug polarity before connecting.** Adafruit's 3 x AA holders
 > (#4779, #3287) use the same polarity as their LiPo batteries and plug straight
@@ -119,7 +121,8 @@ reliably keep WiFi running.
 
 Non-rechargeable alkaline AAs will also run the throttle (they start higher,
 around 4.5–4.8 V, which the Feather tolerates), but the percentage shown will
-be less accurate. **Never plug in USB with alkalines connected.**
+be less accurate. The USB cut-off protects them too, but test it on every
+throttle before relying on it.
 
 **Off and standby:** when "off", the ESP32 is in deep sleep and the I2C power
 rail (OLED and encoder) and button LEDs are switched off. The standby drain
@@ -128,7 +131,53 @@ overnight is fine. For storage, or when swapping cells, use the holder's
 on/off switch.
 
 To go back to a LiPo battery instead, set `BATTERY_TYPE BATTERY_LIPO` in
-`include/myConfig.h`. The Feather will then charge it over USB-C.
+`include/myConfig.h` and **leave out the USB cut-off relay**, since the Feather needs
+to charge a LiPo over USB-C.
+
+### USB battery cut-off
+
+![USB battery cut-off circuit](docs/usb-cutoff.svg)
+
+A small relay in the AA pack's **+** lead disconnects the pack whenever USB
+is plugged in, so the charger can never reach the AAs. Nobody has to remember
+to switch the pack off.
+
+- **No USB:** the relay is off. Its normally-closed (NC) contacts are closed and
+  the AAs power the throttle as usual. The relay draws nothing from the batteries.
+- **USB plugged in:** the Feather's **USB** pin carries 5 V from the cable. It
+  energizes the relay coil (about 28 mA from USB) and the NC contacts open within
+  a few milliseconds, well before the charger starts. The throttle runs from USB
+  alone.
+- **Both of the relay's NC contacts are wired in series**, so if one ever sticks
+  closed, the other still breaks the circuit.
+- The **diode** across the coil absorbs the voltage spike when the coil turns
+  off. Fit it with its stripe (cathode) towards **coil +**, the USB side.
+
+**Parts:** Panasonic **TQ2-5V** (DPDT, 5 V coil, non-latching, through-hole).
+**Don't** use the TQ2-L-5V or TQ2-L2-5V: those are *latching* relays and won't
+switch back on their own. Any 5 V DPDT signal relay with normally-closed
+contacts rated at least 1 A and a coil under about 100 mA will also work. Relay
+pin numbers differ between makes, so match COM, NC and the coil pins to the
+relay's datasheet.
+
+**Building it:** splice the relay into the **red** wire of a JST-PH extension
+lead between the AA holder and the Feather, so the holder still unplugs. Mount
+the relay and diode on a small piece of perfboard, take a thin wire from coil +
+to the Feather's **USB** pin and from coil − to a **GND** pin, and cover it
+with heat-shrink.
+
+**Test every throttle before use:**
+1. Put a multimeter, set to DC current, in series with the AA pack's red wire,
+   then switch the pack on. The throttle should run and the meter should show
+   current flowing from the pack.
+2. Plug in USB. You should hear the relay click and the current should drop to
+   **zero**. Anything else means the cut-off isn't working: don't use that
+   throttle on USB until it's fixed.
+3. Unplug USB. The relay clicks off and the pack takes over again.
+
+**Side effect:** unplugging USB while the throttle is running can make it
+restart, because there's a brief gap while the relay closes. That's harmless:
+it reconnects and needs the slider at zero, as after any start-up.
 
 ## Building and flashing
 
@@ -137,7 +186,9 @@ To go back to a LiPo battery instead, set `BATTERY_TYPE BATTERY_LIPO` in
 2. Copy `include/myConfig.example.h` to `include/myConfig.h` and enter the
    command station's WiFi name, password and IP address (an EX-CommandStation
    in access-point mode is usually `192.168.4.1`, port `2560`).
-3. Plug the Feather in by USB-C, then choose **PlatformIO: Upload**.
+3. Plug the Feather in by USB-C, then choose **PlatformIO: Upload**. The USB
+   cut-off disconnects the AA pack automatically. On a throttle without it,
+   switch the AA pack off first.
    If the upload doesn't start, hold **BOOT**, tap **RESET**, release **BOOT**,
    then upload again.
 4. Open **PlatformIO: Serial Monitor** (115200 baud) to see connection logs.

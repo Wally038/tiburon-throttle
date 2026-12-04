@@ -153,8 +153,8 @@ bx, by, bw, bh = 960, 770, 300, 112
 rect(bx, by, bw, bh, fill="#fff", stroke="#444")
 text(bx + 14, by + 22, "3 x AA NiMH HOLDER", 15, "start", "bold")
 text(bx + 14, by + 39, "#4779 / #3287, on/off switch, JST-PH", 11, "start", fill="#555")
-text(bx + 14, by + 58, "Switch OFF before plugging in USB!", 12, "start", "bold", "#c0262d")
-text(bx + 14, by + 76, "Third-party holder? Check polarity.", 11, "start", fill="#c0262d")
+text(bx + 14, by + 58, "+ lead goes via the USB cut-off relay", 12, "start", "bold", "#c0262d")
+text(bx + 14, by + 76, "(docs/usb-cutoff.svg). Check polarity.", 11, "start", fill="#c0262d")
 # wires from the JST up and over to the holder
 jx_neg, jx_pos, jy = FX + 147, FX + 167, FY - 14
 wire([(jx_pos, jy), (jx_pos, 88), (946, 88), (946, by + 34), (bx, by + 34)], "#d22", 3)

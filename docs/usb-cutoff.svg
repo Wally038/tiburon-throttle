@@ -1,0 +1,78 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1100' height='760' viewBox='0 0 1100 760'>
+<rect x='0' y='0' width='1100' height='760' rx='0' fill='#fafaf7' stroke='none' stroke-width='1.5'/>
+<text x='550.0' y='34' font-size='22' text-anchor='middle' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>USB Battery Cut-off (one per throttle)</text>
+<text x='550.0' y='56' font-size='13' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>Disconnects the AA pack whenever USB is plugged in, so the Feather's LiPo charger can't charge the AAs.</text>
+<rect x='40' y='170' width='210' height='150' rx='6' fill='#fff' stroke='#333' stroke-width='1.5'/>
+<text x='54' y='194' font-size='14' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>3 x AA NiMH HOLDER</text>
+<text x='54' y='212' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>#4779 / #3287</text>
+<rect x='56' y='228' width='120' height='18' rx='8' fill='#e9e3c9' stroke='#777' stroke-width='1.5'/>
+<rect x='56' y='254' width='120' height='18' rx='8' fill='#e9e3c9' stroke='#777' stroke-width='1.5'/>
+<rect x='56' y='280' width='120' height='18' rx='8' fill='#e9e3c9' stroke='#777' stroke-width='1.5'/>
+<circle cx='250' cy='240' r='4.5' fill='#d22'/>
+<text x='240' y='244' font-size='11' text-anchor='end' font-weight='bold' fill='#d22' font-family='Helvetica, Arial, sans-serif'>+ (red)</text>
+<circle cx='250' cy='300' r='4.5' fill='#111'/>
+<text x='240' y='304' font-size='11' text-anchor='end' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>- (black)</text>
+<rect x='330' y='120' width='420' height='330' rx='10' fill='#fff' stroke='#666' stroke-width='1.5' stroke-dasharray='8,6'/>
+<text x='344' y='144' font-size='13' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>RELAY: Panasonic TQ2-5V (DPDT, 5 V coil, non-latching)</text>
+<text x='344' y='162' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>Pin numbers vary by relay: match COM / NC / coil to its datasheet.</text>
+<circle cx='370' cy='240' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<circle cx='460' cy='240' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<circle cx='460' cy='206' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<line x1='370' y1='240' x2='456' y2='236' stroke='#333' stroke-width='3'/>
+<text x='370' y='262' font-size='11' text-anchor='middle' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>COM</text>
+<text x='460' y='262' font-size='11' text-anchor='middle' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>NC</text>
+<text x='474' y='210' font-size='10' text-anchor='start' font-weight='normal' fill='#888' font-family='Helvetica, Arial, sans-serif'>NO (not used)</text>
+<text x='415' y='190' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>Pole 1</text>
+<circle cx='550' cy='240' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<circle cx='640' cy='240' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<circle cx='640' cy='206' r='5' fill='#fff' stroke='#333' stroke-width='2'/>
+<line x1='550' y1='240' x2='636' y2='236' stroke='#333' stroke-width='3'/>
+<text x='550' y='262' font-size='11' text-anchor='middle' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>COM</text>
+<text x='640' y='262' font-size='11' text-anchor='middle' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>NC</text>
+<text x='654' y='210' font-size='10' text-anchor='start' font-weight='normal' fill='#888' font-family='Helvetica, Arial, sans-serif'>NO (not used)</text>
+<text x='595' y='190' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>Pole 2</text>
+<polyline points='250,240 365,240' fill='none' stroke='#d22' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='465,240 545,240' fill='none' stroke='#d22' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='505.0' y='232' font-size='10' text-anchor='middle' font-weight='normal' fill='#d22' font-family='Helvetica, Arial, sans-serif'>link</text>
+<rect x='480' y='322' width='120' height='36' rx='4' fill='#f3eee0' stroke='#333' stroke-width='1.5'/>
+<path d='M 492 340 a 10 10 0 0 1 20 0' fill='none' stroke='#333' stroke-width='2'/>
+<path d='M 512 340 a 10 10 0 0 1 20 0' fill='none' stroke='#333' stroke-width='2'/>
+<path d='M 532 340 a 10 10 0 0 1 20 0' fill='none' stroke='#333' stroke-width='2'/>
+<path d='M 552 340 a 10 10 0 0 1 20 0' fill='none' stroke='#333' stroke-width='2'/>
+<path d='M 572 340 a 10 10 0 0 1 20 0' fill='none' stroke='#333' stroke-width='2'/>
+<text x='540.0' y='374' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>COIL ~28 mA</text>
+<circle cx='480' cy='340' r='4.5' fill='#333'/>
+<circle cx='600' cy='340' r='4.5' fill='#333'/>
+<text x='472' y='318' font-size='11' text-anchor='end' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>coil -</text>
+<text x='608' y='318' font-size='11' text-anchor='start' font-weight='bold' fill='#7a3db8' font-family='Helvetica, Arial, sans-serif'>coil +</text>
+<line x1='540.0' y1='322' x2='540.0' y2='270' stroke='#888' stroke-width='1.5' stroke-dasharray='5,4'/>
+<polyline points='480,340 480,402 528.0,402' fill='none' stroke='#111' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='552.0,402 600,402 600,340' fill='none' stroke='#7a3db8' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>
+<polygon points='528.0,392 528.0,412 548.0,402' fill='#333'/>
+<line x1='550.0' y1='391' x2='550.0' y2='413' stroke='#333' stroke-width='3'/>
+<text x='540.0' y='428' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif'>Diode: stripe to coil +</text>
+<rect x='830' y='120' width='230' height='400' rx='14' fill='#1f3b73' stroke='#0f1f40' stroke-width='2'/>
+<text x='945.0' y='148' font-size='15' text-anchor='middle' font-weight='bold' fill='#fff' font-family='Helvetica, Arial, sans-serif'>ESP32-S3 Feather</text>
+<text x='945.0' y='166' font-size='11' text-anchor='middle' font-weight='normal' fill='#c9d6f2' font-family='Helvetica, Arial, sans-serif'>(only the pins used here)</text>
+<circle cx='830' cy='240' r='5' fill='#f5c542'/>
+<text x='842' y='244' font-size='12' text-anchor='start' font-weight='bold' fill='#fff' font-family='Helvetica, Arial, sans-serif'>BATT +  (JST)</text>
+<circle cx='830' cy='300' r='5' fill='#f5c542'/>
+<text x='842' y='304' font-size='12' text-anchor='start' font-weight='bold' fill='#fff' font-family='Helvetica, Arial, sans-serif'>BATT -  (JST)</text>
+<circle cx='830' cy='340' r='5' fill='#f5c542'/>
+<text x='842' y='344' font-size='12' text-anchor='start' font-weight='bold' fill='#fff' font-family='Helvetica, Arial, sans-serif'>USB pin (5 V when plugged in)</text>
+<circle cx='830' cy='470' r='5' fill='#f5c542'/>
+<text x='842' y='474' font-size='12' text-anchor='start' font-weight='bold' fill='#fff' font-family='Helvetica, Arial, sans-serif'>GND pin</text>
+<polyline points='645,240 830,240' fill='none' stroke='#d22' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='250,300 830,300' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='600,340 830,340' fill='none' stroke='#7a3db8' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<polyline points='480,340 440,340 440,470 830,470' fill='none' stroke='#111' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
+<rect x='40' y='540' width='1020' height='200' rx='6' fill='#fff' stroke='#bbb' stroke-width='1.5'/>
+<text x='56' y='566' font-size='14' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>How it works</text>
+<text x='56' y='590' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>No USB: the relay is off, both NC contacts are closed, and the AAs power the throttle normally.</text>
+<text x='56' y='608' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>USB plugged in: 5 V on the USB pin energizes the coil, both NC contacts open, and the AAs are disconnected.</text>
+<text x='56' y='626' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>The throttle then runs from USB alone. The two contacts are in series, so one stuck contact can't defeat it.</text>
+<text x='56' y='658' font-size='14' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif'>Parts (through-hole)</text>
+<text x='56' y='680' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>Relay: Panasonic TQ2-5V (DPDT, 5 V non-latching). Do NOT use TQ2-L-5V / TQ2-L2-5V: those are latching relays.</text>
+<text x='56' y='698' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>Diode: 1N4148 or 1N4001.   Small perfboard, JST-PH 2-pin extension lead to splice into, heat-shrink.</text>
+<text x='56' y='716' font-size='12' text-anchor='start' font-weight='normal' fill='#222' font-family='Helvetica, Arial, sans-serif'>Test before use: with a meter in series with the AA + lead, plug in USB. The current must drop to zero.</text>
+</svg>
