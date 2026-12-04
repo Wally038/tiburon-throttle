@@ -105,12 +105,7 @@ void Display::showThrottle(const ThrottleView &v) {
   _u8g2.clearBuffer();
 
   // --- Top line: headlight state and battery.
-  char status[20];
-  if (v.maxSpeedPercent < 100)
-    snprintf(status, sizeof status, "%s MAX %d%%", v.headlightOn ? "LIGHT" : "", v.maxSpeedPercent);
-  else
-    snprintf(status, sizeof status, "%s", v.headlightOn ? "LIGHT ON" : "");
-  _drawStatusBar(status[0] == ' ' ? status + 1 : status, v.batteryPercent, v.charging);
+  _drawStatusBar(v.headlightOn ? "LIGHT ON" : "LIGHT OFF", v.batteryPercent, v.charging);
 
   // --- Cab number (left, large).
   _u8g2.setFont(FONT_LABEL);

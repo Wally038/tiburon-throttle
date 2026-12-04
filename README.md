@@ -182,8 +182,8 @@ All settings are stored on the throttle and kept through power-off and
 firmware updates.
 
 **Max speed:** the whole slider is still used, so a guest gets fine control
-over the reduced range. The speed bar on the guest screen still fills to the
-end, and the top line shows **MAX 60%** (for example) while a limit is set.
+over the reduced range. The guest screen doesn't mention the limit: with the
+slider at the top it reads 100%, whatever the limit is.
 
 **Momentum:** the throttle sends this to the EX-CommandStation for its loco
 each time it connects (DCC-EX `<m cab ms>`), so the command station does the

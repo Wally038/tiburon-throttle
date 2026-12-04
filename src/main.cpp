@@ -320,10 +320,9 @@ void handleRunning() {
 void drawRunning() {
   ThrottleView v;
   v.address = locoAddress;
-  // The bar follows the slider (full at the top), even when the actual DCC
-  // speed is limited; the status line shows the limit.
+  // The bar and percentage follow the slider, so the top of the slider reads
+  // 100% to guests whatever max-speed limit staff have set.
   v.speed = (lockReason == LockReason::None) ? slider.speed() : 0;
-  v.maxSpeedPercent = maxSpeedPercent;
   v.forward = (direction == Forward);
   v.headlightOn = headlightOn;
   v.batteryPercent = battery.percent();

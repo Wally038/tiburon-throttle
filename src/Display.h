@@ -8,7 +8,6 @@ struct ThrottleView {
   int speed = 0;          // 0..126 DCC speed step
   bool forward = true;
   bool headlightOn = false;
-  int maxSpeedPercent = 100; // shown as "MAX nn%" when below 100
   int batteryPercent = -1; // -1 = unknown
   bool charging = false;
   const char *message = nullptr; // bottom-line notice, or nullptr for the speed bar
