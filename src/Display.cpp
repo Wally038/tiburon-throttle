@@ -12,6 +12,7 @@ constexpr const uint8_t *FONT_SMALL = u8g2_font_6x10_tf;
 constexpr const uint8_t *FONT_LABEL = u8g2_font_helvB08_tf;
 constexpr const uint8_t *FONT_MEDIUM = u8g2_font_helvB12_tf;
 constexpr const uint8_t *FONT_BIG_DIGITS = u8g2_font_logisoso24_tn;
+constexpr const uint8_t *FONT_MONO_BIG = u8g2_font_7x14B_tf; // label editor
 } // namespace
 
 bool Display::begin(uint8_t primaryAddress, uint8_t secondaryAddress) {
@@ -109,7 +110,12 @@ void Display::showThrottle(const ThrottleView &v) {
 
   // --- Cab number (left, large).
   _u8g2.setFont(FONT_LABEL);
-  _u8g2.drawStr(0, 20, "CAB");
+  // Throttle label (e.g. the line name) above the cab number. Fall back to a
+  // smaller font if a label of wide letters doesn't fit beside the arrow.
+  const char *label = (v.label && v.label[0]) ? v.label : "CAB";
+  if (_u8g2.getStrWidth(label) > 92)
+    _u8g2.setFont(FONT_SMALL);
+  _u8g2.drawStr(0, 20, label);
   char buf[12];
   snprintf(buf, sizeof buf, "%d", v.address);
   _u8g2.setFont(FONT_BIG_DIGITS);
@@ -156,14 +162,14 @@ void Display::showThrottle(const ThrottleView &v) {
 void Display::showSetup(const SetupView &v) {
   if (!_present)
     return;
-  static const char *const TITLES[SetupView::PageCount] = {"LOCO ADDRESS", "MAX SPEED", "MOMENTUM", "INFO"};
+  static const char *const TITLES[SetupView::PageCount] = {"LOCO ADDRESS", "LABEL", "MAX SPEED", "MOMENTUM", "INFO"};
   _u8g2.clearBuffer();
 
   // Header: page title, plus one dot per page with the current one filled.
   _u8g2.setFont(FONT_LABEL);
   _u8g2.drawStr(0, 9, TITLES[v.page]);
   for (int i = 0; i < SetupView::PageCount; i++) {
-    int cx = 128 - (SetupView::PageCount - i) * 9 + 3;
+    int cx = 128 - (SetupView::PageCount - i) * 8 + 3;
     if (i == v.page)
       _u8g2.drawDisc(cx, 5, 3);
     else
@@ -192,6 +198,27 @@ void Display::showSetup(const SetupView &v) {
     }
     _u8g2.setFont(FONT_SMALL);
     _u8g2.drawStr(0, 55, "Up/Dn:+/-  L/R:digit");
+    break;
+  }
+  case SetupView::Label: {
+    // One fixed-width cell per character; the cell being edited is
+    // underlined and blank cells show a dot so the length is visible.
+    _u8g2.setFont(FONT_MONO_BIG);
+    const int cellW = 12;
+    int x0 = (128 - v.labelLength * cellW) / 2;
+    char c[2] = {0, 0};
+    for (int i = 0; i < v.labelLength; i++) {
+      int cx = x0 + i * cellW;
+      c[0] = v.label[i] ? v.label[i] : ' ';
+      if (c[0] == ' ')
+        _u8g2.drawPixel(cx + 4, valueBaseline - 4);
+      else
+        _u8g2.drawStr(cx + 2, valueBaseline - 4, c);
+      if (i == v.labelCursor)
+        _u8g2.drawBox(cx + 1, valueBaseline - 1, cellW - 2, 2);
+    }
+    _u8g2.setFont(FONT_SMALL);
+    _u8g2.drawStr(0, 55, "Up/Dn:letter L/R:move");
     break;
   }
   case SetupView::MaxSpeed: {

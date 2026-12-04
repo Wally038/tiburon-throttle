@@ -55,6 +55,7 @@ int sentSpeed = 0; // DCC speed step last sent (after the max-speed limit)
 // Staff settings, stored in flash.
 int maxSpeedPercent = DEFAULT_MAX_SPEED_PERCENT;
 int momentumMs = DEFAULT_MOMENTUM_MS;
+char locoLabel[LABEL_MAX_LEN + 1] = DEFAULT_LABEL;
 bool headlightOn = false;
 bool hornOn = false;
 
@@ -130,6 +131,36 @@ int sliderToDcc(int sliderStep) {
 void applyMomentum() {
   if (isConnected())
     dccex.setMomentum(loco, momentumMs);
+}
+
+/// Copy src into a label: uppercase it, drop characters not in the charset,
+/// cut it to LABEL_MAX_LEN and remove leading/trailing spaces.
+void cleanLabel(const char *src, char *dst) {
+  int n = 0;
+  for (const char *p = src; *p && n < LABEL_MAX_LEN; p++) {
+    char c = toupper((unsigned char)*p);
+    if (strchr(LABEL_CHARSET, c))
+      dst[n++] = c;
+  }
+  dst[n] = '\0';
+  while (n > 0 && dst[n - 1] == ' ')
+    dst[--n] = '\0';
+  int lead = 0;
+  while (dst[lead] == ' ')
+    lead++;
+  if (lead)
+    memmove(dst, dst + lead, n - lead + 1);
+}
+
+/// Step the character at position i of the label being edited through
+/// LABEL_CHARSET (wrapping round).
+void stepLabelChar(char *label, int i, int delta) {
+  static const char CHARSET[] = LABEL_CHARSET;
+  const int n = sizeof(CHARSET) - 1;
+  const char *at = strchr(CHARSET, label[i]);
+  int idx = at ? int(at - CHARSET) : 0;
+  idx = ((idx + delta) % n + n) % n;
+  label[i] = CHARSET[idx];
 }
 
 int powerOf10(int n) {
@@ -325,6 +356,7 @@ void drawRunning() {
   v.speed = (lockReason == LockReason::None) ? slider.speed() : 0;
   v.forward = (direction == Forward);
   v.headlightOn = headlightOn;
+  v.label = locoLabel;
   v.batteryPercent = battery.percent();
   v.charging = battery.charging();
 
@@ -370,6 +402,10 @@ void enterSetup() {
   edit.numDigits = EDIT_DIGITS;
   edit.maxSpeedPercent = maxSpeedPercent;
   edit.momentumMs = momentumMs;
+  // Label editor works on a fixed-length, space-padded copy.
+  edit.labelLength = LABEL_MAX_LEN;
+  snprintf(edit.label, sizeof edit.label, "%-*s", LABEL_MAX_LEN, locoLabel);
+  edit.labelCursor = 0;
   setupSelectArmed = false;
   setupLastInput = millis();
   state = AppState::Setup;
@@ -391,6 +427,13 @@ void leaveSetup(bool save) {
     momentumMs = edit.momentumMs;
     prefs.putInt("mom", momentumMs);
     applyMomentum();
+    changed = true;
+  }
+  char newLabel[LABEL_MAX_LEN + 1];
+  cleanLabel(edit.label, newLabel);
+  if (strcmp(newLabel, locoLabel) != 0) {
+    strcpy(locoLabel, newLabel);
+    prefs.putString("label", locoLabel);
     changed = true;
   }
   if (edit.address != locoAddress) {
@@ -443,6 +486,14 @@ void handleSetup() {
       edit.cursorDigit++;
     if (wheel.pressed(NavWheel::Right) && edit.cursorDigit > 0)
       edit.cursorDigit--;
+    break;
+  case SetupView::Label:
+    if (delta)
+      stepLabelChar(edit.label, edit.labelCursor, delta);
+    if (wheel.pressed(NavWheel::Left) && edit.labelCursor > 0)
+      edit.labelCursor--;
+    if (wheel.pressed(NavWheel::Right) && edit.labelCursor < edit.labelLength - 1)
+      edit.labelCursor++;
     break;
   case SetupView::MaxSpeed:
     edit.maxSpeedPercent =
@@ -573,7 +624,9 @@ void setup() {
   locoAddress = saved;
   maxSpeedPercent = constrain(prefs.getInt("maxpct", DEFAULT_MAX_SPEED_PERCENT), MIN_MAX_SPEED_PERCENT, 100);
   momentumMs = constrain(prefs.getInt("mom", DEFAULT_MOMENTUM_MS), 0, MAX_MOMENTUM_MS);
+  cleanLabel(prefs.getString("label", DEFAULT_LABEL).c_str(), locoLabel);
   loco = new Loco(locoAddress, LocoSource::LocoSourceEntry);
+  Serial.printf("Label \"%s\"\n", locoLabel);
   Serial.printf("Loco address %d, max speed %d%%, momentum %d ms/step\n", locoAddress, maxSpeedPercent,
                 momentumMs);
 

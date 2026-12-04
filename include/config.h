@@ -101,6 +101,17 @@
 #endif
 #define MAX_DCC_SPEED 126
 
+// ----- Throttle label ----------------------------------------------------------
+// Short name shown above the cab number on the guest screen (e.g. which line
+// this throttle runs). Staff change it in setup mode; this is the value on
+// the very first boot. Up to LABEL_MAX_LEN characters from LABEL_CHARSET.
+#ifndef DEFAULT_LABEL
+#define DEFAULT_LABEL "TIBURON"
+#endif
+#define LABEL_MAX_LEN 10
+// Characters offered when editing, in Up/Down order. Starts with a space.
+#define LABEL_CHARSET " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.&/'"
+
 // ----- Guest limits (staff can change these in setup mode) -------------------
 // Top of the slider gives this percentage of full DCC speed. Lower it to
 // keep guests from running trains flat out.
@@ -151,4 +162,4 @@
 #define OLED_ADDRESS_SECONDARY 0x3C // if the address jumper has been changed
 #define ANO_ADDRESS 0x49            // Adafruit #6310 default
 
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.2.0"

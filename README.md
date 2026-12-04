@@ -11,7 +11,7 @@ library but is written from scratch around physical controls instead of menus.
 
 ## Features
 
-- **Screen:** cab number, speed (percent and bar), direction (arrow plus FWD/REV),
+- **Screen:** a short label (e.g. the line name, default "TIBURON") above the cab number, speed (percent and bar), direction (arrow plus FWD/REV),
   battery level, and headlight state.
 - **Slider sets speed.** After power-on, reconnecting, a STOP press or an
   address change, the train won't move until the slider has gone back to 0.
@@ -25,8 +25,8 @@ library but is written from scratch around physical controls instead of menus.
   with the screen and encoder unpowered).
 - **Low battery:** "BATTERY LOW" flashes at 15%. When the AA pack is flat
   (below 3.3 V) the throttle stops the loco and switches itself off.
-- **Staff setup:** loco address, top-speed limit and momentum are set with the
-  covered ANO wheel and stored in flash.
+- **Staff setup:** loco address, label, top-speed limit and momentum are set
+  with the covered ANO wheel and stored in flash.
 
 ## Parts (per throttle)
 
@@ -158,8 +158,8 @@ from setup mode (below), so the address isn't built into the firmware.
 
 ## Setup (staff only)
 
-The ANO wheel sits under a cover. Use it to set the loco address, limit the
-top speed guests can reach, and set momentum.
+The ANO wheel sits under a cover. Use it to set the loco address and the
+label shown to guests, limit the top speed guests can reach, and set momentum.
 
 1. Lift the cover and **hold the centre button for 3 seconds**. If the train is
    moving it is brought to a stop, and the setup screen opens.
@@ -174,9 +174,16 @@ top speed guests can reach, and set momentum.
 | Page | What Up/Down does | Range |
 |---|---|---|
 | **LOCO ADDRESS** | Changes the underlined digit. **Left/Right** choose the digit. | 1–10239 |
+| **LABEL** | Changes the letter under the cursor. **Left/Right** move along the label. Blank positions show as dots; spaces at the ends are removed when saving. | Up to 10 characters: A–Z, 0–9, space, `- . & / '` |
 | **MAX SPEED** | Sets how fast the loco goes with the slider at the top, as a percentage of full speed, in 5% steps | 10–100% |
 | **MOMENTUM** | Sets how gradually the loco speeds up and slows down, in milliseconds per speed step, in 5 ms steps. The screen shows roughly how long the loco takes to reach its top speed. | Off, 5–250 ms |
 | **INFO** | Read-only: IP address, battery voltage, raw slider reading, firmware version | |
+
+**Label:** shown to guests and docents above the cab number, for example
+the line the throttle runs ("BLUE LINE", "LINE 3"). It's for information
+only and doesn't affect which loco is controlled; when a line's loco
+changes, update the address and, if needed, the label. An empty label shows
+"CAB".
 
 All settings are stored on the throttle and kept through power-off and
 firmware updates.
@@ -209,6 +216,7 @@ so they survive updates. Settings you might change:
 | `IDLE_TIMEOUT_MS` | 5 min | Idle time before switching off |
 | `SLIDER_RAW_MIN` / `SLIDER_RAW_MAX` | 120 / 3950 | ADC readings treated as the ends of slider travel |
 | `SLIDER_INVERT` | false | Reverse the slider direction |
+| `DEFAULT_LABEL` | "TIBURON" | Label on the very first boot (then set in setup) |
 | `DEFAULT_MAX_SPEED_PERCENT` | 100 | Speed limit on the very first boot (then set in setup) |
 | `DEFAULT_MOMENTUM_MS` | 0 | Momentum on the very first boot (then set in setup) |
 

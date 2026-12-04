@@ -4,6 +4,7 @@
 
 /// Everything the main throttle screen shows.
 struct ThrottleView {
+  const char *label = nullptr; // shown above the cab number ("CAB" if empty)
   int address = 0;
   int speed = 0;          // 0..126 DCC speed step
   bool forward = true;
@@ -16,11 +17,14 @@ struct ThrottleView {
 
 /// Staff setup mode. The wheel switches pages; Up/Down change the value.
 struct SetupView {
-  enum Page { Address = 0, MaxSpeed, Momentum, Info, PageCount };
+  enum Page { Address = 0, Label, MaxSpeed, Momentum, Info, PageCount };
   int page = Address;
   int address = 0;
   int cursorDigit = 0; // address digit being edited (0 = ones)
   int numDigits = 5;
+  char label[16] = "";  // padded with spaces to the full editable length
+  int labelLength = 10; // editable positions
+  int labelCursor = 0;  // position being edited
   int maxSpeedPercent = 100;
   int momentumMs = 0;
   // Info page (read-only)
