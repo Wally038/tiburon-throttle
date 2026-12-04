@@ -50,7 +50,11 @@ AppState stateBeforeSetup = AppState::Connecting;
 Loco *loco = nullptr;
 int locoAddress = DEFAULT_LOCO_ADDRESS;
 Direction direction = Forward;
-int sentSpeed = 0;
+int sentSpeed = 0; // DCC speed step last sent (after the max-speed limit)
+
+// Staff settings, stored in flash.
+int maxSpeedPercent = DEFAULT_MAX_SPEED_PERCENT;
+int momentumMs = DEFAULT_MOMENTUM_MS;
 bool headlightOn = false;
 bool hornOn = false;
 
@@ -68,8 +72,7 @@ const char *notice = nullptr; // short-lived message on the bottom line
 unsigned long noticeUntil = 0;
 
 // Setup-mode editing state
-int editAddress = 0;
-int editCursor = 0; // 0 = ones, 1 = tens, ...
+SetupView edit;
 constexpr int EDIT_DIGITS = 5;
 bool setupSelectArmed = false; // wait for the entering press to be released
 unsigned long setupLastInput = 0;
@@ -114,6 +117,19 @@ void setHeadlight(bool on) {
     dccex.functionOn(loco, HEADLIGHT_FUNCTION);
   else
     dccex.functionOff(loco, HEADLIGHT_FUNCTION);
+}
+
+/// Slider position (0..126) to the DCC speed step actually sent, scaled so
+/// the top of the slider gives maxSpeedPercent of full speed.
+int sliderToDcc(int sliderStep) {
+  int maxStep = (MAX_DCC_SPEED * maxSpeedPercent + 50) / 100;
+  return (sliderStep * maxStep + MAX_DCC_SPEED / 2) / MAX_DCC_SPEED;
+}
+
+/// Send this throttle's momentum setting for its loco to the command station.
+void applyMomentum() {
+  if (isConnected())
+    dccex.setMomentum(loco, momentumMs);
 }
 
 int powerOf10(int n) {
@@ -191,6 +207,7 @@ void selectLoco(int address) {
   lockSlider(LockReason::Startup);
   if (isConnected()) {
     dccex.setThrottle(loco, 0, direction);
+    applyMomentum();
     setHeadlight(HEADLIGHT_ON_AT_CONNECT);
   }
 }
@@ -213,6 +230,7 @@ void onConnected() {
   dccex.connect(&client);
   lockSlider(LockReason::Startup);
   dccex.setThrottle(loco, 0, direction);
+  applyMomentum();
   setHeadlight(headlightOn || HEADLIGHT_ON_AT_CONNECT);
   state = AppState::Running;
 }
@@ -270,8 +288,8 @@ void handleRunning() {
     if (slider.speed() == 0) {
       lockReason = LockReason::None;
     }
-  } else if (slider.changed() && slider.speed() != sentSpeed) {
-    sentSpeed = slider.speed();
+  } else if (slider.changed() && sliderToDcc(slider.speed()) != sentSpeed) {
+    sentSpeed = sliderToDcc(slider.speed());
     dccex.setThrottle(loco, sentSpeed, direction);
   }
 
@@ -302,7 +320,10 @@ void handleRunning() {
 void drawRunning() {
   ThrottleView v;
   v.address = locoAddress;
-  v.speed = sentSpeed;
+  // The bar follows the slider (full at the top), even when the actual DCC
+  // speed is limited; the status line shows the limit.
+  v.speed = (lockReason == LockReason::None) ? slider.speed() : 0;
+  v.maxSpeedPercent = maxSpeedPercent;
   v.forward = (direction == Forward);
   v.headlightOn = headlightOn;
   v.batteryPercent = battery.percent();
@@ -330,7 +351,12 @@ void drawRunning() {
 }
 
 // ---------------------------------------------------------------------------
-// Setup mode: staff set the loco address with the covered ANO wheel.
+// Setup mode (staff only, covered ANO wheel)
+//   Turn the wheel     - switch page: address / max speed / momentum / info
+//   Up / Down          - change the value (hold to repeat)
+//   Left / Right       - choose which address digit Up/Down changes
+//   Centre             - save everything and leave setup
+//   60 s with no input - leave setup without saving
 // ---------------------------------------------------------------------------
 void enterSetup() {
   stateBeforeSetup = state;
@@ -338,8 +364,13 @@ void enterSetup() {
     dccex.setThrottle(loco, 0, direction);
     lockSlider(LockReason::Startup);
   }
-  editAddress = locoAddress;
-  editCursor = 0;
+  edit = SetupView();
+  edit.page = SetupView::Address;
+  edit.address = locoAddress;
+  edit.cursorDigit = 0;
+  edit.numDigits = EDIT_DIGITS;
+  edit.maxSpeedPercent = maxSpeedPercent;
+  edit.momentumMs = momentumMs;
   setupSelectArmed = false;
   setupLastInput = millis();
   state = AppState::Setup;
@@ -347,15 +378,28 @@ void enterSetup() {
 
 void leaveSetup(bool save) {
   state = (stateBeforeSetup == AppState::Running && isConnected()) ? AppState::Running : AppState::Connecting;
-  if (save && editAddress != locoAddress) {
-    prefs.putInt("addr", editAddress);
-    selectLoco(editAddress);
-    showNotice("Address saved");
-  } else if (save) {
-    showNotice("No change");
-  } else {
+  if (!save) {
     showNotice("Setup cancelled");
+    return;
   }
+  bool changed = false;
+  if (edit.maxSpeedPercent != maxSpeedPercent) {
+    maxSpeedPercent = edit.maxSpeedPercent;
+    prefs.putInt("maxpct", maxSpeedPercent);
+    changed = true;
+  }
+  if (edit.momentumMs != momentumMs) {
+    momentumMs = edit.momentumMs;
+    prefs.putInt("mom", momentumMs);
+    applyMomentum();
+    changed = true;
+  }
+  if (edit.address != locoAddress) {
+    prefs.putInt("addr", edit.address);
+    selectLoco(edit.address); // also sends momentum for the new loco
+    changed = true;
+  }
+  showNotice(changed ? "Settings saved" : "No change");
 }
 
 void handleSetup() {
@@ -376,30 +420,56 @@ void handleSetup() {
     return;
   }
 
-  int step = powerOf10(editCursor);
-  int delta = wheel.turned();
-  if (wheel.pressed(NavWheel::Up))
-    delta++;
-  if (wheel.pressed(NavWheel::Down))
-    delta--;
-  if (delta) {
-    long next = long(editAddress) + long(delta) * step;
-    editAddress = constrain(next, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
+  // Wheel: change page (wraps around).
+  int turned = wheel.turned();
+  if (turned) {
+    int n = SetupView::PageCount;
+    edit.page = ((edit.page + turned) % n + n) % n;
   }
-  if (wheel.pressed(NavWheel::Left) && editCursor < EDIT_DIGITS - 1)
-    editCursor++;
-  if (wheel.pressed(NavWheel::Right) && editCursor > 0)
-    editCursor--;
+
+  // Up/Down: change the value on this page.
+  int delta = 0;
+  if (wheel.repeated(NavWheel::Up))
+    delta++;
+  if (wheel.repeated(NavWheel::Down))
+    delta--;
+
+  switch (edit.page) {
+  case SetupView::Address:
+    if (delta) {
+      long next = long(edit.address) + long(delta) * powerOf10(edit.cursorDigit);
+      edit.address = constrain(next, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
+    }
+    if (wheel.pressed(NavWheel::Left) && edit.cursorDigit < EDIT_DIGITS - 1)
+      edit.cursorDigit++;
+    if (wheel.pressed(NavWheel::Right) && edit.cursorDigit > 0)
+      edit.cursorDigit--;
+    break;
+  case SetupView::MaxSpeed:
+    edit.maxSpeedPercent =
+        constrain(edit.maxSpeedPercent + delta * MAX_SPEED_PERCENT_STEP, MIN_MAX_SPEED_PERCENT, 100);
+    break;
+  case SetupView::Momentum:
+    edit.momentumMs = constrain(edit.momentumMs + delta * MOMENTUM_STEP_MS, 0, MAX_MOMENTUM_MS);
+    break;
+  default:
+    break; // Info page is read-only
+  }
 
   if (wheel.pressed(NavWheel::Select))
     leaveSetup(true);
 }
 
 void drawSetup() {
-  char ip[20] = "";
+  static char ip[20];
+  ip[0] = '\0';
   if (WiFi.status() == WL_CONNECTED)
     snprintf(ip, sizeof ip, "%s", WiFi.localIP().toString().c_str());
-  display.showSetup(editAddress, editCursor, EDIT_DIGITS, ip[0] ? ip : nullptr);
+  edit.ipText = ip[0] ? ip : nullptr;
+  edit.batteryVolts = battery.voltage();
+  edit.sliderRaw = slider.raw();
+  edit.version = FIRMWARE_VERSION;
+  display.showSetup(edit);
 }
 
 // ---------------------------------------------------------------------------
@@ -502,8 +572,11 @@ void setup() {
   if (saved < MIN_LOCO_ADDRESS || saved > MAX_LOCO_ADDRESS)
     saved = DEFAULT_LOCO_ADDRESS;
   locoAddress = saved;
+  maxSpeedPercent = constrain(prefs.getInt("maxpct", DEFAULT_MAX_SPEED_PERCENT), MIN_MAX_SPEED_PERCENT, 100);
+  momentumMs = constrain(prefs.getInt("mom", DEFAULT_MOMENTUM_MS), 0, MAX_MOMENTUM_MS);
   loco = new Loco(locoAddress, LocoSource::LocoSourceEntry);
-  Serial.printf("Loco address %d\n", locoAddress);
+  Serial.printf("Loco address %d, max speed %d%%, momentum %d ms/step\n", locoAddress, maxSpeedPercent,
+                momentumMs);
 
   dccex.setLogStream(&Serial);
   delay(800); // show the splash briefly

@@ -7,6 +7,7 @@ bool i2cDevicePresent(uint8_t addr) {
   return Wire.endTransmission() == 0;
 }
 
+constexpr const uint8_t *FONT_TINY = u8g2_font_5x7_tf;
 constexpr const uint8_t *FONT_SMALL = u8g2_font_6x10_tf;
 constexpr const uint8_t *FONT_LABEL = u8g2_font_helvB08_tf;
 constexpr const uint8_t *FONT_MEDIUM = u8g2_font_helvB12_tf;
@@ -63,9 +64,9 @@ void Display::_drawBattery(int x, int y, int percent, bool charging) {
 }
 
 void Display::_drawStatusBar(const char *left, int batteryPercent, bool charging) {
-  _u8g2.setFont(FONT_SMALL);
+  _u8g2.setFont(FONT_TINY);
   if (left)
-    _u8g2.drawStr(0, 8, left);
+    _u8g2.drawStr(0, 7, left);
   _drawBattery(110, 0, batteryPercent, charging);
 }
 
@@ -104,7 +105,12 @@ void Display::showThrottle(const ThrottleView &v) {
   _u8g2.clearBuffer();
 
   // --- Top line: headlight state and battery.
-  _drawStatusBar(v.headlightOn ? "LIGHT ON" : "", v.batteryPercent, v.charging);
+  char status[20];
+  if (v.maxSpeedPercent < 100)
+    snprintf(status, sizeof status, "%s MAX %d%%", v.headlightOn ? "LIGHT" : "", v.maxSpeedPercent);
+  else
+    snprintf(status, sizeof status, "%s", v.headlightOn ? "LIGHT ON" : "");
+  _drawStatusBar(status[0] == ' ' ? status + 1 : status, v.batteryPercent, v.charging);
 
   // --- Cab number (left, large).
   _u8g2.setFont(FONT_LABEL);
@@ -152,35 +158,104 @@ void Display::showThrottle(const ThrottleView &v) {
   _u8g2.sendBuffer();
 }
 
-void Display::showSetup(int address, int cursorDigit, int numDigits, const char *ipText) {
+void Display::showSetup(const SetupView &v) {
   if (!_present)
     return;
+  static const char *const TITLES[SetupView::PageCount] = {"LOCO ADDRESS", "MAX SPEED", "MOMENTUM", "INFO"};
   _u8g2.clearBuffer();
-  _u8g2.setFont(FONT_LABEL);
-  _u8g2.drawStr(0, 10, "SETUP: LOCO ADDRESS");
 
-  // Draw the address one digit at a time so the cursor digit can be underlined.
-  _u8g2.setFont(FONT_BIG_DIGITS);
-  const int digitW = 16;
-  int x = (128 - numDigits * digitW) / 2;
-  int value = address;
-  char d[2] = {0, 0};
-  for (int i = numDigits - 1; i >= 0; i--) {
-    int place = 1;
-    for (int p = 0; p < i; p++)
-      place *= 10;
-    d[0] = '0' + (value / place) % 10;
-    int dx = x + (numDigits - 1 - i) * digitW;
-    _u8g2.drawStr(dx, 40, d);
-    if (i == cursorDigit)
-      _u8g2.drawBox(dx, 43, digitW - 3, 2);
+  // Header: page title, plus one dot per page with the current one filled.
+  _u8g2.setFont(FONT_LABEL);
+  _u8g2.drawStr(0, 9, TITLES[v.page]);
+  for (int i = 0; i < SetupView::PageCount; i++) {
+    int cx = 128 - (SetupView::PageCount - i) * 9 + 3;
+    if (i == v.page)
+      _u8g2.drawDisc(cx, 5, 3);
+    else
+      _u8g2.drawCircle(cx, 5, 3);
+  }
+  _u8g2.drawHLine(0, 12, 128);
+
+  char buf[24];
+  const int valueBaseline = 42;
+  switch (v.page) {
+  case SetupView::Address: {
+    // Draw one digit at a time so the digit being edited can be underlined.
+    _u8g2.setFont(FONT_BIG_DIGITS);
+    const int digitW = 16;
+    int x = (128 - v.numDigits * digitW) / 2;
+    char d[2] = {0, 0};
+    for (int i = v.numDigits - 1; i >= 0; i--) {
+      int place = 1;
+      for (int p = 0; p < i; p++)
+        place *= 10;
+      d[0] = '0' + (v.address / place) % 10;
+      int dx = x + (v.numDigits - 1 - i) * digitW;
+      _u8g2.drawStr(dx, valueBaseline, d);
+      if (i == v.cursorDigit)
+        _u8g2.drawBox(dx, valueBaseline + 3, digitW - 3, 2);
+    }
+    _u8g2.setFont(FONT_SMALL);
+    _u8g2.drawStr(0, 55, "Up/Dn:+/-  L/R:digit");
+    break;
+  }
+  case SetupView::MaxSpeed: {
+    snprintf(buf, sizeof buf, "%d", v.maxSpeedPercent);
+    _u8g2.setFont(FONT_BIG_DIGITS);
+    int w = _u8g2.getStrWidth(buf);
+    _u8g2.drawStr(4, valueBaseline, buf);
+    _u8g2.setFont(FONT_MEDIUM);
+    _u8g2.drawStr(4 + w + 3, valueBaseline, "%");
+    // Bar showing the limit.
+    const int bx = 72, by = valueBaseline - 18, bw = 54, bh = 14;
+    _u8g2.drawFrame(bx, by, bw, bh);
+    int fill = (v.maxSpeedPercent * (bw - 4) + 50) / 100;
+    _u8g2.drawBox(bx + 2, by + 2, fill, bh - 4);
+    _u8g2.setFont(FONT_SMALL);
+    _u8g2.drawStr(0, 55, "Top of slider = this");
+    break;
+  }
+  case SetupView::Momentum: {
+    _u8g2.setFont(FONT_BIG_DIGITS);
+    if (v.momentumMs == 0) {
+      _u8g2.setFont(FONT_MEDIUM);
+      _u8g2.drawStr(4, valueBaseline - 4, "OFF");
+    } else {
+      snprintf(buf, sizeof buf, "%d", v.momentumMs);
+      int w = _u8g2.getStrWidth(buf);
+      _u8g2.drawStr(4, valueBaseline, buf);
+      _u8g2.setFont(FONT_SMALL);
+      _u8g2.drawStr(4 + w + 4, valueBaseline - 10, "ms per");
+      _u8g2.drawStr(4 + w + 4, valueBaseline, "step");
+    }
+    // Roughly how long the loco takes to reach the guests' top speed.
+    _u8g2.setFont(FONT_SMALL);
+    if (v.momentumMs > 0) {
+      int steps = (126 * v.maxSpeedPercent + 50) / 100;
+      long tenths = (long(steps) * v.momentumMs + 50) / 100;
+      snprintf(buf, sizeof buf, "0 to max: %ld.%lds", tenths / 10, tenths % 10);
+    } else {
+      snprintf(buf, sizeof buf, "Instant response");
+    }
+    _u8g2.drawStr(0, 55, buf);
+    break;
+  }
+  case SetupView::Info: {
+    _u8g2.setFont(FONT_SMALL);
+    snprintf(buf, sizeof buf, "IP %s", v.ipText ? v.ipText : "(no WiFi)");
+    _u8g2.drawStr(0, 23, buf);
+    snprintf(buf, sizeof buf, "Battery %.2f V", v.batteryVolts);
+    _u8g2.drawStr(0, 33, buf);
+    snprintf(buf, sizeof buf, "Slider raw %d", v.sliderRaw);
+    _u8g2.drawStr(0, 43, buf);
+    snprintf(buf, sizeof buf, "Firmware %s", v.version);
+    _u8g2.drawStr(0, 53, buf);
+    break;
+  }
   }
 
-  _u8g2.setFont(FONT_SMALL);
-  _u8g2.drawStr(0, 54, "Turn:+/-  <>:digit");
-  _u8g2.drawStr(0, 63, "Centre: save");
-  if (ipText)
-    _u8g2.drawStr(128 - _u8g2.getStrWidth(ipText), 63, ipText);
+  _u8g2.setFont(FONT_TINY);
+  _u8g2.drawStr(0, 63, "Wheel:page   Centre:save");
   _u8g2.sendBuffer();
 }
 

@@ -25,7 +25,8 @@ library but is written from scratch around physical controls instead of menus.
   with the screen and encoder unpowered).
 - **Low battery:** "BATTERY LOW" flashes at 15%. When the AA pack is flat
   (below 3.3 V) the throttle stops the loco and switches itself off.
-- **Staff setup:** the loco address is set with the covered ANO wheel and stored in flash.
+- **Staff setup:** loco address, top-speed limit and momentum are set with the
+  covered ANO wheel and stored in flash.
 
 ## Parts (per throttle)
 
@@ -157,18 +158,42 @@ from setup mode (below), so the address isn't built into the firmware.
 
 ## Setup (staff only)
 
-The ANO wheel sits under a cover. To change the loco address:
+The ANO wheel sits under a cover. Use it to set the loco address, limit the
+top speed guests can reach, and set momentum.
 
-1. Lift the cover and **hold the centre button for 3 seconds**. The train is
-   brought to a stop and the "SETUP: LOCO ADDRESS" screen opens.
-2. **Left/Right** choose a digit (it's underlined). **Turn the wheel** or press **Up/Down**
-   to change it. Addresses can be 1–10239.
-3. Press **centre** to save. The old loco is stopped and the throttle takes
-   over the new one.
-   After 60 seconds without input, setup closes without saving.
+1. Lift the cover and **hold the centre button for 3 seconds**. If the train is
+   moving it is brought to a stop, and the setup screen opens.
+2. **Turn the wheel** to move between pages. The dots in the top-right corner
+   show which page you're on.
+3. **Press Up/Down** on the rocker to change the value. Hold either one to
+   repeat.
+4. **Press centre** to save all pages and return to driving. The screen shows
+   "Settings saved". After 60 seconds without input, setup closes **without**
+   saving.
 
-The setup screen also shows the throttle's IP address, which helps when
-fixing WiFi problems.
+| Page | What Up/Down does | Range |
+|---|---|---|
+| **LOCO ADDRESS** | Changes the underlined digit. **Left/Right** choose the digit. | 1–10239 |
+| **MAX SPEED** | Sets how fast the loco goes with the slider at the top, as a percentage of full speed, in 5% steps | 10–100% |
+| **MOMENTUM** | Sets how gradually the loco speeds up and slows down, in milliseconds per speed step, in 5 ms steps. The screen shows roughly how long the loco takes to reach its top speed. | Off, 5–250 ms |
+| **INFO** | Read-only: IP address, battery voltage, raw slider reading, firmware version | |
+
+All settings are stored on the throttle and kept through power-off and
+firmware updates.
+
+**Max speed:** the whole slider is still used, so a guest gets fine control
+over the reduced range. The speed bar on the guest screen still fills to the
+end, and the top line shows **MAX 60%** (for example) while a limit is set.
+
+**Momentum:** the throttle sends this to the EX-CommandStation for its loco
+each time it connects (DCC-EX `<m cab ms>`), so the command station does the
+smoothing. It needs an EX-CommandStation version with momentum support. On
+older versions the setting has no effect.
+- **STOP** still stops the loco at once, ignoring momentum.
+- With momentum on, the train keeps rolling for a while after the slider
+  reaches 0. The direction button is allowed as soon as the slider is at 0,
+  so staff may want to tell guests to wait for the train to stop.
+- If the decoders' own momentum (CV3/CV4) is also set, the two add up.
 
 ## Configuration reference
 
@@ -184,6 +209,8 @@ so they survive updates. Settings you might change:
 | `IDLE_TIMEOUT_MS` | 5 min | Idle time before switching off |
 | `SLIDER_RAW_MIN` / `SLIDER_RAW_MAX` | 120 / 3950 | ADC readings treated as the ends of slider travel |
 | `SLIDER_INVERT` | false | Reverse the slider direction |
+| `DEFAULT_MAX_SPEED_PERCENT` | 100 | Speed limit on the very first boot (then set in setup) |
+| `DEFAULT_MOMENTUM_MS` | 0 | Momentum on the very first boot (then set in setup) |
 
 ## Things to check at the museum
 

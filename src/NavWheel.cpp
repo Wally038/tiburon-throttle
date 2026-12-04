@@ -4,6 +4,8 @@ namespace {
 // seesaw pin numbers on the ANO adapter, in Key order.
 constexpr uint8_t SEESAW_PINS[NavWheel::KeyCount] = {1, 2, 3, 4, 5}; // Select, Up, Left, Down, Right
 constexpr unsigned long POLL_INTERVAL_MS = 20;
+constexpr unsigned long REPEAT_DELAY_MS = 450; // hold this long before repeating
+constexpr unsigned long REPEAT_RATE_MS = 110;  // then repeat this often
 } // namespace
 
 bool NavWheel::begin(uint8_t address) {
@@ -21,6 +23,7 @@ bool NavWheel::begin(uint8_t address) {
 void NavWheel::update() {
   _delta = 0;
   _pressedEdges = 0;
+  _repeatEdges = 0;
   if (!_present)
     return;
   unsigned long now = millis();
@@ -41,8 +44,15 @@ void NavWheel::update() {
   }
   uint8_t newlyDown = down & ~_down;
   for (uint8_t k = 0; k < KeyCount; k++) {
-    if (newlyDown & (1u << k))
+    uint8_t bit = 1u << k;
+    if (newlyDown & bit) {
       _downSince[k] = now;
+      _nextRepeat[k] = now + REPEAT_DELAY_MS;
+      _repeatEdges |= bit;
+    } else if ((down & bit) && (long)(now - _nextRepeat[k]) >= 0) {
+      _nextRepeat[k] = now + REPEAT_RATE_MS;
+      _repeatEdges |= bit;
+    }
   }
   _pressedEdges = newlyDown;
   _down = down;

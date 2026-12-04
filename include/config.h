@@ -101,6 +101,24 @@
 #endif
 #define MAX_DCC_SPEED 126
 
+// ----- Guest limits (staff can change these in setup mode) -------------------
+// Top of the slider gives this percentage of full DCC speed. Lower it to
+// keep guests from running trains flat out.
+#ifndef DEFAULT_MAX_SPEED_PERCENT
+#define DEFAULT_MAX_SPEED_PERCENT 100
+#endif
+#define MIN_MAX_SPEED_PERCENT 10
+#define MAX_SPEED_PERCENT_STEP 5
+
+// Momentum sent to the EX-CommandStation with <m cab ms>, in milliseconds per
+// speed step (0 = off). 40 ms/step takes about 5 s from stop to full speed.
+// Needs an EX-CommandStation version that supports momentum.
+#ifndef DEFAULT_MOMENTUM_MS
+#define DEFAULT_MOMENTUM_MS 0
+#endif
+#define MAX_MOMENTUM_MS 250
+#define MOMENTUM_STEP_MS 5
+
 // ----- Setup mode (hidden encoder) -------------------------------------------
 #define SETUP_HOLD_MS 3000UL      // hold centre button this long to enter setup
 #define SETUP_TIMEOUT_MS 60000UL  // leave setup without saving after inactivity
@@ -133,4 +151,4 @@
 #define OLED_ADDRESS_SECONDARY 0x3C // if the address jumper has been changed
 #define ANO_ADDRESS 0x49            // Adafruit #6310 default
 
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "1.1.0"

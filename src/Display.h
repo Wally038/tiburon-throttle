@@ -8,10 +8,27 @@ struct ThrottleView {
   int speed = 0;          // 0..126 DCC speed step
   bool forward = true;
   bool headlightOn = false;
+  int maxSpeedPercent = 100; // shown as "MAX nn%" when below 100
   int batteryPercent = -1; // -1 = unknown
   bool charging = false;
   const char *message = nullptr; // bottom-line notice, or nullptr for the speed bar
   bool messageInverted = false;  // draw the notice white-on-black for emphasis
+};
+
+/// Staff setup mode. The wheel switches pages; Up/Down change the value.
+struct SetupView {
+  enum Page { Address = 0, MaxSpeed, Momentum, Info, PageCount };
+  int page = Address;
+  int address = 0;
+  int cursorDigit = 0; // address digit being edited (0 = ones)
+  int numDigits = 5;
+  int maxSpeedPercent = 100;
+  int momentumMs = 0;
+  // Info page (read-only)
+  const char *ipText = nullptr;
+  float batteryVolts = 0;
+  int sliderRaw = 0;
+  const char *version = "";
 };
 
 class Display {
@@ -22,7 +39,7 @@ public:
   void showSplash(const char *version);
   void showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging);
   void showThrottle(const ThrottleView &v);
-  void showSetup(int address, int cursorDigit, int numDigits, const char *ipText);
+  void showSetup(const SetupView &v);
   void showMessage(const char *title, const char *line);
   void powerOff();
 
