@@ -1,7 +1,7 @@
 // Tiburon Railroad Museum - DCC-EX single-locomotive throttle
 //
-// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), slide pot
-// (#4219) for speed, and buttons for power, direction, horn, headlight and
+// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), NeoSlider
+// (#5295) for speed, with four NeoPixels that light up with it, and buttons for power, direction, horn, headlight and
 // stop. Staff settings are reached with a key combination at power-on and
 // edited with the same four guest keys.
 // With BUTTONS_NEOKEY (the default on this branch) the four guest buttons are
@@ -22,6 +22,7 @@
 #include "Battery.h"
 #include "Button.h"
 #include "Display.h"
+#include "SeesawBoards.h"
 #include "SpeedSlider.h"
 #include "config.h"
 
@@ -35,7 +36,13 @@
 // ---------------------------------------------------------------------------
 Display display;
 Battery battery;
-SpeedSlider slider(PIN_SPEED_SLIDER, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
+#if SLIDER_NEOSLIDER
+NeoSliderBoard sliderBoard;
+int readSliderRaw() { return sliderBoard.readRaw(); }
+#else
+int readSliderRaw() { return analogRead(PIN_SPEED_SLIDER); }
+#endif
+SpeedSlider slider(readSliderRaw, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
 
 Button btnPower(PIN_BTN_POWER);
 #if BUTTONS_NEOKEY
@@ -211,6 +218,9 @@ int powerOf10(int n) {
   delay(1500); // let people read the message
   display.powerOff();
 
+#if SLIDER_NEOSLIDER
+  sliderBoard.allOff();
+#endif
 #if BUTTONS_NEOKEY
   keypad.allOff();
   powerPixel.clear();
@@ -402,6 +412,11 @@ void drawRunning() {
   } else if (lockReason != LockReason::None && slider.speed() != 0) {
     v.message = (lockReason == LockReason::Stopped) ? "STOPPED: slide to 0" : "Slide speed to 0";
     v.messageInverted = true;
+#if SLIDER_NEOSLIDER
+  } else if (!sliderBoard.present()) {
+    v.message = "Speed slider not found";
+    v.messageInverted = true;
+#endif
 #if BUTTONS_NEOKEY
   } else if (!keypad.present()) {
     v.message = "Button board not found";
@@ -593,8 +608,11 @@ void scanI2C() {
     case OLED_ADDRESS_SECONDARY:
       name = "OLED display";
       break;
-    case NEOKEY_ADDRESS:
-      name = "NeoKey 1x4 buttons";
+    case 0x30:
+    case 0x31:
+    case 0x32:
+    case 0x33:
+      name = "seesaw board (NeoKey 1x4 or NeoSlider)";
       break;
     case 0x36:
       name = "MAX17048 battery monitor (on the Feather)";
@@ -660,6 +678,68 @@ void updateLeds() {
 }
 
 // ---------------------------------------------------------------------------
+// NeoSlider lights
+//   Finding WiFi / the loco  - a blue light sweeps up and down
+//   Driving                  - a bar that fills with the speed, in the
+//                              direction colour (green forward, amber reverse);
+//                              the unlit part glows faintly
+//   Waiting for slider at 0  - red lights run down towards zero
+//   Setup                    - white bar showing the slider position
+// ---------------------------------------------------------------------------
+#if SLIDER_NEOSLIDER
+uint32_t scaleColor(uint32_t c, float f) {
+  f = constrain(f, 0.0f, 1.0f);
+  uint8_t r = ((c >> 16) & 0xFF) * f, g = ((c >> 8) & 0xFF) * f, b = (c & 0xFF) * f;
+  return (uint32_t(r) << 16) | (uint32_t(g) << 8) | b;
+}
+
+void barLights(uint32_t *px, uint32_t color, int step) {
+  const float glow = SLIDER_GLOW_PERCENT / 100.0f;
+  float level = step * float(NeoSliderBoard::PIXELS) / MAX_DCC_SPEED;
+  for (int i = 0; i < NeoSliderBoard::PIXELS; i++)
+    px[i] = scaleColor(color, glow + (1.0f - glow) * constrain(level - i, 0.0f, 1.0f));
+}
+
+void updateSliderLights() {
+  static unsigned long lastFrame = 0;
+  if (!sliderBoard.present() || millis() - lastFrame < 30)
+    return;
+  lastFrame = millis();
+  const int n = NeoSliderBoard::PIXELS;
+  uint32_t px[NeoSliderBoard::PIXELS] = {};
+  unsigned long t = millis();
+
+  switch (state) {
+  case AppState::Connecting: {
+    // Bounce from end to end once every 1.6 s.
+    float phase = (t % 1600) / 1600.0f;
+    float pos = (phase < 0.5f ? phase * 2 : (1 - phase) * 2) * (n - 1);
+    for (int i = 0; i < n; i++)
+      px[i] = scaleColor(COLOR_SLIDER_CONNECTING, 1.0f - fabsf(i - pos));
+    break;
+  }
+  case AppState::Running:
+    if (lockReason != LockReason::None && slider.speed() != 0) {
+      // A red light runs from the top down to zero, with a short tail.
+      int head = n - 1 - int((t / 150) % n);
+      px[head] = COLOR_STOP;
+      if (head + 1 < n)
+        px[head + 1] = scaleColor(COLOR_STOP, 0.25f);
+    } else {
+      barLights(px, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV, slider.speed());
+    }
+    break;
+  case AppState::Setup:
+    barLights(px, COLOR_SLIDER_SETUP, slider.speed());
+    break;
+  }
+  for (int i = 0; i < n; i++)
+    sliderBoard.setColor(SLIDER_LEDS_REVERSED ? n - 1 - i : i, px[i]);
+  sliderBoard.show();
+}
+#endif
+
+// ---------------------------------------------------------------------------
 // Arduino entry points
 // ---------------------------------------------------------------------------
 void setup() {
@@ -702,8 +782,11 @@ void setup() {
 
 #if BUTTONS_NEOKEY
   btnPower.begin();
-  if (!keypad.begin(NEOKEY_ADDRESS, KEY_BRIGHTNESS))
-    Serial.println("NeoKey 1x4 not found at 0x30 - check the STEMMA QT cable");
+  uint8_t keyAddr = findSeesaw(PID_NEOKEY_1X4);
+  if (keyAddr && keypad.begin(keyAddr, KEY_BRIGHTNESS))
+    Serial.printf("NeoKey 1x4 at 0x%02X\n", keyAddr);
+  else
+    Serial.println("NeoKey 1x4 not found - check the STEMMA QT cable and that it isn't at the same address as the NeoSlider");
 #else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->begin();
@@ -716,6 +799,16 @@ void setup() {
   display.showSplash(FIRMWARE_VERSION);
 
   battery.begin();
+#if SLIDER_NEOSLIDER
+  uint8_t sliderAddr = findSeesaw(PID_NEOSLIDER);
+  if (sliderAddr && sliderBoard.begin(sliderAddr, SLIDER_BRIGHTNESS))
+    Serial.printf("NeoSlider at 0x%02X\n", sliderAddr);
+  else
+    Serial.println("NeoSlider not found - check the STEMMA QT cable and that it isn't at the same address as the NeoKey 1x4");
+#else
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_SPEED_SLIDER, ADC_11db); // full 0-3.3 V range
+#endif
   slider.begin();
 
   prefs.begin("throttle", false);
@@ -756,7 +849,7 @@ void loop() {
   // it moves. Use these numbers to set SLIDER_RAW_MIN / SLIDER_RAW_MAX.
   static int lastRawPrinted = -1000;
   static unsigned long lastRawPrintAt = 0;
-  if (abs(slider.raw() - lastRawPrinted) > 40 && millis() - lastRawPrintAt > 250) {
+  if (abs(slider.raw() - lastRawPrinted) > SLIDER_RAW_MAX / 100 && millis() - lastRawPrintAt > 250) {
     lastRawPrinted = slider.raw();
     lastRawPrintAt = millis();
     Serial.printf("Slider raw %4d -> speed %3d%s\n", slider.raw(), slider.speed(),
@@ -807,6 +900,9 @@ void loop() {
   }
 
   updateLeds();
+#if SLIDER_NEOSLIDER
+  updateSliderLights();
+#endif
 
   if (millis() - lastDraw >= 100) {
     lastDraw = millis();

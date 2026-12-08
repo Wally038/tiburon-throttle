@@ -18,6 +18,9 @@ library but is written from scratch around physical controls instead of menus.
 > [Setup](#setup-staff-only)). The original discrete illuminated buttons still
 > work with `BUTTONS_NEOKEY 0` in `myConfig.h` (see the `main` branch README
 > for that wiring); setup then uses the same combination on those buttons.
+> The speed control is an Adafruit **NeoSlider**, also on STEMMA QT, whose
+> four lights show the speed (`SLIDER_NEOSLIDER 0` goes back to the plain
+> slide pot on "A5").
 
 ## Features
 
@@ -25,6 +28,10 @@ library but is written from scratch around physical controls instead of menus.
   battery level, and headlight state.
 - **Slider sets speed.** After power-on, reconnecting, a STOP press or an
   address change, the train won't move until the slider has gone back to 0.
+- **Slider lights:** a blue light sweeps up and down while the throttle finds
+  WiFi and the loco. While driving, the lights fill up with the speed in the
+  direction colour (green forward, amber reverse); the rest glow faintly.
+  When the slider must go back to 0 first, red lights run down towards zero.
 - **Direction button** works only while stopped. Otherwise the screen shows "Stop train first".
 - **Horn** (F2) sounds while held. **Yellow headlight button** toggles F0.
 - **STOP** emergency-stops this throttle's loco only (`<t cab -1 dir>`). The other
@@ -51,8 +58,8 @@ library but is written from scratch around physical controls instead of menus.
 | 1 | NeoKey socket breakout for MX switch + NeoPixel (POWER) | 4978 |
 | 5 | MX-compatible key switches (Cherry, Kailh, Gateron…; clear housings let the light through best) | |
 | 5 | Translucent or relegendable MX keycaps, so the colour shows through and you can add labels | |
-| 1 | Slide potentiometer, 75 mm, 10 kΩ | 4219 |
-| 2 | STEMMA QT / Qwiic cables | e.g. 4210 |
+| 1 | NeoSlider: 75 mm slide potentiometer with 4 NeoPixels, STEMMA QT | 5295 |
+| 3 | STEMMA QT / Qwiic cables | e.g. 4210 |
 
 Some early ESP32-S3 Feathers have an LC709203F battery monitor instead of a
 MAX17048. The firmware detects either one.
@@ -68,17 +75,24 @@ The Feather's pin labels are shown in quotes.
 
 | Function | Feather pin | GPIO | Notes |
 |---|---|---|---|
-| OLED, NeoKey 1x4 | STEMMA QT port | SDA 3 / SCL 4 | Daisy-chain both with STEMMA QT cables, in either order |
+| NeoSlider, OLED, NeoKey 1x4 | STEMMA QT port | SDA 3 / SCL 4 | Daisy-chain all three with STEMMA QT cables, in any order. **Change one board's address first (below)** |
 | Power key: **A** pad (switch) | "5" | 5 | Also wakes the throttle from sleep |
 | Power key: **C** pad (switch) | GND | | |
 | Power key: **I** pad (NeoPixel data in) | "12" | 12 | |
 | Power key: **+** pad (NeoPixel power) | "A0" | 18 | Switched off in sleep so the pixel draws nothing |
 | Power key: **−** pad | GND | | |
 | Power key: **O** pad | not used | | |
-| Slider wiper (middle pin) | "A5" | 8 | Slider ends go to **3V** and **GND** |
 | 3 x AA pack | JST battery port | | See the warnings under Power |
 
-Pins "A1"–"A4", 6, 9, 10, 11, 13, TX, RX, SCK, MOSI and MISO are free.
+Pins "A1"–"A5", 6, 9, 10, 11, 13, TX, RX, SCK, MOSI and MISO are free.
+
+**I2C addresses: one solder blob before assembly.** The NeoSlider and the
+NeoKey 1x4 both come set to address 0x30, and two boards can't share an
+address. On the back of the **NeoSlider**, bridge the pad marked **A0** with
+a blob of solder; that moves it to 0x31. (Changing the NeoKey instead works
+too: the firmware finds each board by its product ID at 0x30–0x33.) If you
+forget, the screen shows "Speed slider not found" or "Button board not
+found", and the serial monitor lists what it found.
 
 **Guest keys:** the NeoKey 1x4 needs no wiring beyond its STEMMA QT cable.
 Keys from left to right are DIRECTION, HORN, HEADLIGHT, STOP; change the
@@ -104,8 +118,12 @@ switches clip into the holes, at 19.05 mm (0.75") spacing. Use
 translucent/clear keycaps, or relegendable caps with printed labels inside, so
 guests can see what each key does and the colour shows through.
 
-**Slider direction:** if pushing the slider "up" makes the speed go down,
-swap the two end wires or set `SLIDER_INVERT true` in `myConfig.h`.
+**Slider direction:** mount the NeoSlider so pushing it away from the guest
+is "faster". If the speed goes down instead, set `SLIDER_INVERT true` in
+`myConfig.h`. If the light bar then fills from the wrong end, also set
+`SLIDER_LEDS_REVERSED true`. The best check is on the INFO setup page or the
+serial monitor: the raw reading should go from about 0 to 1023 across the
+travel.
 
 ### Power
 
@@ -143,7 +161,8 @@ around 4.5–4.8 V, which the Feather tolerates), but the percentage shown will
 be less accurate. **Never plug in USB with alkalines connected.**
 
 **Off and standby:** when "off", the ESP32 is in deep sleep and the I2C power
-rail (OLED and NeoKey board) and the power key's NeoPixel are switched off. The standby drain
+rail (OLED, NeoSlider and NeoKey board, with all their lights) and the
+power key's NeoPixel are switched off. The standby drain
 is small next to the cells' own self-discharge, so a throttle left "off"
 overnight is fine. For storage, or when swapping cells, use the holder's
 on/off switch.
@@ -251,8 +270,11 @@ so they survive updates. Settings you might change:
 | `HEADLIGHT_FUNCTION` | 0 | Headlight function number |
 | `HEADLIGHT_ON_AT_CONNECT` | true | Turn the headlight on when connecting |
 | `IDLE_TIMEOUT_MS` | 5 min | Idle time before switching off |
-| `SLIDER_RAW_MIN` / `SLIDER_RAW_MAX` | 120 / 3950 | ADC readings treated as the ends of slider travel |
+| `SLIDER_RAW_MIN` / `SLIDER_RAW_MAX` | 20 / 1000 | Raw readings treated as the ends of slider travel (NeoSlider reads 0–1023) |
 | `SLIDER_INVERT` | false | Reverse the slider direction |
+| `SLIDER_LEDS_REVERSED` | false | Flip the light bar if it fills from the wrong end |
+| `SLIDER_BRIGHTNESS` | 80 | Slider light brightness, 0–255 |
+| `SLIDER_NEOSLIDER` | 1 | 1 = NeoSlider on I2C, 0 = plain slide pot on "A5" |
 | `DEFAULT_LABEL` | "TIBURON" | Label on the very first boot (then set in setup) |
 | `DEFAULT_MAX_SPEED_PERCENT` | 100 | Speed limit on the very first boot (then set in setup) |
 | `DEFAULT_MOMENTUM_MS` | 0 | Momentum on the very first boot (then set in setup) |
@@ -278,6 +300,7 @@ so they survive updates. Settings you might change:
 | `src/main.cpp` | State machine (connecting / running / setup), guest controls, power-off |
 | `src/Display.*` | Screen layouts (U8g2, SSD1306) |
 | `src/SpeedSlider.*` | Filtered, jitter-free slider reading |
+| `src/SeesawBoards.*` | NeoSlider (reading and lights) and finding seesaw boards by product ID |
 | `src/Battery.*` | Pack voltage and percentage (NiMH curve; MAX17048 / LC709203F) |
 | `src/Button.h` | Debounced buttons with hold, tap and auto-repeat detection |
 | `src/NeoKeyPad.*` | NeoKey 1x4 keys and key colours over I2C |

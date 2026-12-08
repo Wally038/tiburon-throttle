@@ -86,20 +86,49 @@
 #endif
 
 // ----- Speed slider ---------------------------------------------------------
-// Raw ADC readings (0-4095) treated as the ends of travel. Readings beyond
-// these are clamped, which gives a small dead zone at each end so "zero" and
-// "full" are easy to hit. Adjust if your slider doesn't reach 0 or 126.
+// 1 = Adafruit NeoSlider (#5295) on the STEMMA QT chain, with four NeoPixels
+//     that light up with the speed.
+// 0 = plain slide potentiometer (#4219) on analog pin "A5".
+#ifndef SLIDER_NEOSLIDER
+#define SLIDER_NEOSLIDER 1
+#endif
+
+// Raw readings treated as the ends of travel (NeoSlider 0-1023, analog pin
+// 0-4095). Readings beyond these are clamped, which gives a small dead zone at
+// each end so "zero" and "full" are easy to hit. The serial monitor and the
+// INFO setup page show the raw reading, for adjusting these.
+#if SLIDER_NEOSLIDER
+#ifndef SLIDER_RAW_MIN
+#define SLIDER_RAW_MIN 20
+#endif
+#ifndef SLIDER_RAW_MAX
+#define SLIDER_RAW_MAX 1000
+#endif
+#else
 #ifndef SLIDER_RAW_MIN
 #define SLIDER_RAW_MIN 120
 #endif
 #ifndef SLIDER_RAW_MAX
 #define SLIDER_RAW_MAX 3950
 #endif
+#endif
 // Set true if pushing the slider away from the user reads lower.
 #ifndef SLIDER_INVERT
 #define SLIDER_INVERT false
 #endif
 #define MAX_DCC_SPEED 126
+
+// NeoSlider lights. Set SLIDER_LEDS_REVERSED true if the speed bar fills
+// from the wrong end (from the top of the slider rather than the zero end).
+#ifndef SLIDER_LEDS_REVERSED
+#define SLIDER_LEDS_REVERSED false
+#endif
+#ifndef SLIDER_BRIGHTNESS
+#define SLIDER_BRIGHTNESS 80 // 0-255
+#endif
+#define SLIDER_GLOW_PERCENT 15             // unlit part of the bar, % of full
+#define COLOR_SLIDER_CONNECTING 0x0040FF   // sweep while finding WiFi / the loco
+#define COLOR_SLIDER_SETUP 0xFFFFFF        // in setup: shows the slider position
 
 // ----- Throttle label ----------------------------------------------------------
 // Short name shown above the cab number on the guest screen (e.g. which line
@@ -217,13 +246,17 @@
 #define PIN_LED_STOP 16      // "A2"
 #endif
 
-// Slider wiper. Must be an ADC1 pin: ADC2 can't be read while WiFi is on.
-// "A5" is GPIO8, which is on ADC1.
+#if !SLIDER_NEOSLIDER
+// Analog slider wiper. Must be an ADC1 pin: ADC2 can't be read while WiFi is
+// on. "A5" is GPIO8, which is on ADC1.
 #define PIN_SPEED_SLIDER 8   // "A5"
+#endif
 
 // ----- I2C addresses ---------------------------------------------------------
 #define OLED_ADDRESS_PRIMARY 0x3D   // Adafruit #938 default
 #define OLED_ADDRESS_SECONDARY 0x3C // if the address jumper has been changed
-#define NEOKEY_ADDRESS 0x30         // Adafruit #4980 NeoKey 1x4 QT default
+// The NeoKey 1x4 and the NeoSlider both ship at 0x30; close the A0 jumper on
+// one of them (0x31). The firmware finds each board at 0x30-0x33 by its
+// product ID, so it doesn't matter which one you change.
 
-#define FIRMWARE_VERSION "1.4.0-neokey"
+#define FIRMWARE_VERSION "1.5.0-neokey"

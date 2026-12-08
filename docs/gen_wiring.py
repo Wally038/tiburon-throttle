@@ -4,7 +4,7 @@ Usage: python3 docs/gen_wiring.py docs/wiring.svg
 
 Logical wiring diagram: Feather ESP32-S3 in the middle with both headers in
 silkscreen order, power key / NeoKey / battery on the right,
-slider and OLED on the left, slider/OLED/encoder on the left.
+NeoSlider and OLED on the left, slider/OLED/encoder on the left.
 If you change pins in include/config.h, update the power key section here too.
 """
 import sys
@@ -71,7 +71,7 @@ PIN_STEP = 30
 LY0 = FY + 45
 RY0 = LY0 + 3 * PIN_STEP
 pin = {}
-used = {"3V", "GND", "A0", "A5", "12", "5"}
+used = {"GND", "A0", "12", "5"}
 for i, p in enumerate(left_pins):
     y = LY0 + i * PIN_STEP
     pin[p] = (FX, y)
@@ -138,25 +138,18 @@ text(kx + 14, ky + 168, "(NEOKEY_KEY_...). No other wiring needed.", 11, "start"
 rect(kx - 6, ky + kh - 30, 14, 26, fill="#f2f2f2", stroke="#555", rx=2)
 
 # ---------------------------------------------------------------- Slider (left)
-sx, sy0, sw_, sh = 60, 330, 300, 150
+sx, sy0, sw_, sh = 60, 330, 300, 170
 rect(sx, sy0, sw_, sh, fill="#fff", stroke="#444")
-text(sx + 14, sy0 + 22, "SPEED SLIDER", 15, "start", "bold")
-text(sx + 14, sy0 + 39, "#4219, 75 mm, 10 kOhm linear", 11, "start", fill="#555")
-rect(sx + 20, sy0 + 92, 170, 10, fill="#ddd", stroke="#888", rx=5)
-rect(sx + 120, sy0 + 82, 22, 30, fill="#333", stroke="#111", rx=3)
-t_end1, t_wiper, t_end2 = sy0 + 60, sy0 + 95, sy0 + 130
-for ty, lbl in [(t_end1, "end 1"), (t_wiper, "wiper (middle)"), (t_end2, "end 2")]:
-    dot(sx + sw_, ty, 4.5)
-    text(sx + sw_ - 10, ty + 4, lbl, 11, "end")
-x3v, y3v = pin["3V"]
-wire([(x3v, y3v), (430, y3v), (430, t_end1), (sx + sw_, t_end1)], "#d22")
-xa5, ya5 = pin["A5"]
-wire([(xa5, ya5), (410, ya5), (410, t_wiper), (sx + sw_, t_wiper)], "#1a9a50")
-ground(sx + sw_, t_end2, "right")
-text(sx + 14, sy0 + sh + 18, "Speed goes the wrong way? Swap end 1 and end 2,", 11, fill="#555")
-text(sx + 14, sy0 + sh + 32, "or set SLIDER_INVERT true.", 11, fill="#555")
-text(425, y3v - 6, "3V", 11, "end", "bold", "#d22")
-text(405, ya5 - 6, "A5", 11, "end", "bold", "#1a9a50")
+text(sx + 14, sy0 + 22, "SPEED SLIDER: NeoSlider", 15, "start", "bold")
+text(sx + 14, sy0 + 39, "#5295, I2C address 0x31 (see note)", 11, "start", fill="#555")
+rect(sx + 20, sy0 + 82, 200, 10, fill="#ddd", stroke="#888", rx=5)
+rect(sx + 130, sy0 + 72, 22, 30, fill="#333", stroke="#111", rx=3)
+for i, c in enumerate(["#2fa84f", "#2fa84f", "#2fa84f", "#bfe8c9"]):
+    a(f"<circle cx='{sx + 38 + i * 55}' cy='{sy0 + 115}' r='7' fill='{c}' stroke='#333' stroke-width='1'/>")
+text(sx + 14, sy0 + 142, "Close jumper A0 on the back (0x30 -> 0x31):", 11, "start", "bold", "#c0262d")
+text(sx + 14, sy0 + 157, "the NeoKey 1x4 also starts at 0x30.", 11, "start", fill="#c0262d")
+rect(sx + sw_ - 34, sy0 + 10, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
+rect(sx + sw_ - 34, sy0 + sh - 24, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 
 # ---------------------------------------------------------------- I2C devices (bottom left)
 qx, qy = FX + 46, FY + FH + 12
@@ -170,9 +163,11 @@ rect(ox + ow - 34, oy + oh - 24, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 rect(ox + ow - 34, oy + 10, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 
 QT = "#555"
-# Feather STEMMA QT -> OLED (top port); OLED (lower port) -> NeoKey 1x4
-wire([(qx, qy + 6), (qx, 796), (410, 796), (410, oy + 17), (ox + ow - 8, oy + 17)], QT, 5)
+# Feather STEMMA QT -> NeoSlider (top port); NeoSlider (lower port) -> OLED;
+# OLED (lower port) -> NeoKey 1x4
+wire([(qx, qy + 6), (qx, 796), (410, 796), (410, sy0 + 17), (sx + sw_ - 8, sy0 + 17)], QT, 5)
 text(418, 814, "STEMMA QT cable (I2C: SDA 3, SCL 4, 3V, GND)", 11, "start", fill="#555")
+wire([(sx + sw_ - 21, sy0 + sh - 10), (sx + sw_ - 21, oy + 10)], QT, 5)
 wire([(ox + ow - 21, oy + oh - 10), (ox + ow - 21, 1020), (940, 1020), (940, ky + kh - 17), (kx - 6, ky + kh - 17)], QT, 5)
 text(600, 1038, "STEMMA QT cable, OLED to NeoKey 1x4 (either order on the chain is fine)", 11, "middle", fill="#555")
 
@@ -191,7 +186,7 @@ rect(lx, ly, 500, 175, fill="#fff", stroke="#bbb")
 text(lx + 14, ly + 22, "Key and notes", 14, "start", "bold")
 items = [(SW_COLOR, "power switch to Feather pin"), (LED_COLOR, "power key NeoPixel + (switched)"),
          (DATA_COLOR, "power key NeoPixel data"),
-         ("#d22", "3V / battery +"), ("#1a9a50", "slider wiper (analog)"), ("#555", "STEMMA QT (I2C) cable")]
+         ("#d22", "battery +"), ("#555", "STEMMA QT (I2C) cable: any order")]
 for i, (c, lbl) in enumerate(items):
     yy = ly + 42 + i * 18
     wire([(lx + 16, yy - 4), (lx + 50, yy - 4)], c, 4 if c == "#555" else 3)
@@ -202,7 +197,7 @@ text(lx + 282, ly + 56, "grounds can be daisy-chained)", 11)
 notes = ["Wires that cross without a dot are not connected.",
          "No resistors needed (internal pull-up).",
          "Panel: 14 mm square cutouts, 1.5 mm plate.",
-         "Free: A1-A4, 6, 9-11, 13, SCK, MO, MI, RX, TX."]
+         "Free: A1-A5, 6, 9-11, 13, SCK, MO, MI, RX, TX."]
 for i, n in enumerate(notes):
     text(lx + 250, ly + 82 + i * 18, n, 11, fill="#333")
 
