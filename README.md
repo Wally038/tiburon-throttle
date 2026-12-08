@@ -2,8 +2,8 @@
 
 A simple, guest-friendly WiFi throttle for a DCC-EX EX-CommandStation. Each
 throttle runs **one locomotive**. Guests get a speed slider and four buttons.
-Museum staff can change the locomotive's cab number with a covered
-navigation wheel.
+Museum staff open a settings mode with a key combination at power-on and
+change the cab number, label, speed limit and momentum with the same keys.
 
 Inspired by [DCCEXSimpleThrottle](https://github.com/peteGSX-Projects/DCCEXSimpleThrottle).
 It uses the same [DCCEXProtocol](https://github.com/DCC-EX/DCCEXProtocol)
@@ -13,9 +13,11 @@ library but is written from scratch around physical controls instead of menus.
 > MX key switches on an Adafruit NeoKey 1x4 (one STEMMA QT cable, colour-lit
 > keys), and the power button is a single MX switch on a NeoKey socket
 > breakout. Behind the panel they need about 19 mm instead of 25–37 mm for the
-> 16 mm and metal buttons. The original wiring for discrete illuminated buttons
-> is still in the code: set `BUTTONS_NEOKEY 0` in `myConfig.h` (see the `main`
-> branch README for that wiring).
+> 16 mm and metal buttons. There is **no ANO wheel** on this branch: staff
+> settings use a key combination and the four guest keys (see
+> [Setup](#setup-staff-only)). The original discrete illuminated buttons still
+> work with `BUTTONS_NEOKEY 0` in `myConfig.h` (see the `main` branch README
+> for that wiring); setup then uses the same combination on those buttons.
 
 ## Features
 
@@ -30,11 +32,12 @@ library but is written from scratch around physical controls instead of menus.
 - **Power button** lights up while the throttle is on. Hold it 1.5 s to switch off.
 - **Idle shutdown:** after 5 minutes with no input, a 30-second countdown shows,
   then the loco is stopped and the throttle switches itself off (deep sleep,
-  with the screen and encoder unpowered).
+  with the screen and key board unpowered).
 - **Low battery:** "BATTERY LOW" flashes at 15%. When the AA pack is flat
   (below 3.3 V) the throttle stops the loco and switches itself off.
-- **Staff setup:** loco address, label, top-speed limit and momentum are set
-  with the covered ANO wheel and stored in flash.
+- **Staff setup:** hold DIRECTION + STOP while switching on to set the loco
+  address, label, top-speed limit and momentum with the four keys. Stored in
+  flash.
 
 ## Parts (per throttle)
 
@@ -44,13 +47,12 @@ library but is written from scratch around physical controls instead of menus.
 | 1 | 3 x AA battery holder with on/off switch and JST-PH plug | 4779 (or 3287 with belt clip) |
 | 3 | Rechargeable NiMH AA cells (low self-discharge, e.g. Eneloop) | |
 | 1 | Monochrome 1.3" 128x64 OLED, STEMMA QT | 938 |
-| 1 | ANO rotary navigation encoder to I2C adapter (assembled) | 6310 |
 | 1 | NeoKey 1x4 QT I2C, four MX keys with NeoPixels (DIRECTION, HORN, HEADLIGHT, STOP) | 4980 |
 | 1 | NeoKey socket breakout for MX switch + NeoPixel (POWER) | 4978 |
 | 5 | MX-compatible key switches (Cherry, Kailh, Gateron…; clear housings let the light through best) | |
 | 5 | Translucent or relegendable MX keycaps, so the colour shows through and you can add labels | |
 | 1 | Slide potentiometer, 75 mm, 10 kΩ | 4219 |
-| 3 | STEMMA QT / Qwiic cables | e.g. 4210 |
+| 2 | STEMMA QT / Qwiic cables | e.g. 4210 |
 
 Some early ESP32-S3 Feathers have an LC709203F battery monitor instead of a
 MAX17048. The firmware detects either one.
@@ -66,7 +68,7 @@ The Feather's pin labels are shown in quotes.
 
 | Function | Feather pin | GPIO | Notes |
 |---|---|---|---|
-| OLED, ANO encoder, NeoKey 1x4 | STEMMA QT port | SDA 3 / SCL 4 | Daisy-chain all three with STEMMA QT cables, in any order |
+| OLED, NeoKey 1x4 | STEMMA QT port | SDA 3 / SCL 4 | Daisy-chain both with STEMMA QT cables, in either order |
 | Power key: **A** pad (switch) | "5" | 5 | Also wakes the throttle from sleep |
 | Power key: **C** pad (switch) | GND | | |
 | Power key: **I** pad (NeoPixel data in) | "12" | 12 | |
@@ -141,7 +143,7 @@ around 4.5–4.8 V, which the Feather tolerates), but the percentage shown will
 be less accurate. **Never plug in USB with alkalines connected.**
 
 **Off and standby:** when "off", the ESP32 is in deep sleep and the I2C power
-rail (OLED, encoder and NeoKey board) and the power key's NeoPixel are switched off. The standby drain
+rail (OLED and NeoKey board) and the power key's NeoPixel are switched off. The standby drain
 is small next to the cells' own self-discharge, so a throttle left "off"
 overnight is fine. For storage, or when swapping cells, use the holder's
 on/off switch.
@@ -177,23 +179,39 @@ from setup mode (below), so the address isn't built into the firmware.
 
 ## Setup (staff only)
 
-The ANO wheel sits under a cover. Use it to set the loco address and the
-label shown to guests, limit the top speed guests can reach, and set momentum.
+Setup sets the loco address and the label shown to guests, limits the top
+speed guests can reach, and sets momentum. There is no separate control for
+it: it's opened with a key combination that only works at power-on, so
+guests pressing keys while driving can't get into it.
 
-1. Lift the cover and **hold the centre button for 3 seconds**. If the train is
-   moving it is brought to a stop, and the setup screen opens.
-2. **Turn the wheel** to move between pages. The dots in the top-right corner
-   show which page you're on.
-3. **Press Up/Down** on the rocker to change the value. Hold either one to
-   repeat.
-4. **Press centre** to save all pages and return to driving. The screen shows
-   "Settings saved". After 60 seconds without input, setup closes **without**
-   saving.
+1. If the throttle is on, hold POWER to switch it off.
+2. **Hold DIRECTION and STOP together, and press POWER.** Keep holding both
+   keys. They flash white once the combination is seen, and after about
+   2 seconds the setup screen opens. (Both keys must be down within about
+   6 seconds of switching on.) You can then let go.
+3. The four keys change colour and their jobs are shown along the bottom of
+   the screen, one label above each key:
 
-| Page | What Up/Down does | Range |
+   | Key | In setup | Colour |
+   |---|---|---|
+   | DIRECTION | **PAGE**: next page. Hold 2 s to leave **without** saving | purple |
+   | HORN | **−**: decrease (hold to repeat) | orange |
+   | HEADLIGHT | **+**: increase (hold to repeat) | blue |
+   | STOP | **NEXT**: next digit / letter. **Hold 2 s to save** and leave | green |
+
+   A key turns white while it's pressed. While you hold NEXT or PAGE, the
+   bottom line fills up with "SAVING" or "CANCEL".
+4. Saving stores all pages at once and goes back to driving; the screen shows
+   "Settings saved". After 60 seconds without a key press, setup closes
+   **without** saving.
+
+Setup works whether or not the throttle has found WiFi, so it can also be
+used to check the IP address and battery on the INFO page.
+
+| Page | What − / + do | Range |
 |---|---|---|
-| **LOCO ADDRESS** | Changes the underlined digit. **Left/Right** choose the digit. | 1–10239 |
-| **LABEL** | Changes the letter under the cursor. **Left/Right** move along the label. Blank positions show as dots; spaces at the ends are removed when saving. | Up to 10 characters: A–Z, 0–9, space, `- . & / '` |
+| **LOCO ADDRESS** | Changes the underlined digit. **NEXT** moves to the next digit to the left (wrapping round). | 1–10239 |
+| **LABEL** | Changes the letter under the cursor. **NEXT** moves one place right (wrapping round). Blank positions show as dots; spaces at the ends are removed when saving. | Up to 10 characters: A–Z, 0–9, space, `- . & / '` |
 | **MAX SPEED** | Sets how fast the loco goes with the slider at the top, as a percentage of full speed, in 5% steps | 10–100% |
 | **MOMENTUM** | Sets how gradually the loco speeds up and slows down, in milliseconds per speed step, in 5 ms steps. The screen shows roughly how long the loco takes to reach its top speed. | Off, 5–250 ms |
 | **INFO** | Read-only: IP address, battery voltage, raw slider reading, firmware version | |
@@ -241,6 +259,8 @@ so they survive updates. Settings you might change:
 | `BUTTONS_NEOKEY` | 1 | 1 = NeoKey keys (this branch), 0 = discrete illuminated buttons |
 | `NEOKEY_KEY_DIRECTION` … `_STOP` | 0, 1, 2, 3 | Which NeoKey key does what |
 | `KEY_BRIGHTNESS` | 80 | Key light brightness, 0–255 |
+| `SETUP_HOLD_MS` | 2000 | How long DIRECTION + STOP must be held at power-on to open setup |
+| `SETUP_COMBO_WINDOW_MS` | 6000 | How soon after power-on the combination must start |
 
 ## Things to check at the museum
 
@@ -258,8 +278,7 @@ so they survive updates. Settings you might change:
 | `src/main.cpp` | State machine (connecting / running / setup), guest controls, power-off |
 | `src/Display.*` | Screen layouts (U8g2, SSD1306) |
 | `src/SpeedSlider.*` | Filtered, jitter-free slider reading |
-| `src/NavWheel.*` | ANO wheel over I2C (Adafruit seesaw) |
 | `src/Battery.*` | Pack voltage and percentage (NiMH curve; MAX17048 / LC709203F) |
-| `src/Button.h` | Debounced buttons with hold detection |
+| `src/Button.h` | Debounced buttons with hold, tap and auto-repeat detection |
 | `src/NeoKeyPad.*` | NeoKey 1x4 keys and key colours over I2C |
 | `include/config.h` | Pins and tunable settings |

@@ -15,7 +15,7 @@ struct ThrottleView {
   bool messageInverted = false;  // draw the notice white-on-black for emphasis
 };
 
-/// Staff setup mode. The wheel switches pages; Up/Down change the value.
+/// Staff setup mode, driven by the four guest keys (PAGE, -, +, NEXT).
 struct SetupView {
   enum Page { Address = 0, Label, MaxSpeed, Momentum, Info, PageCount };
   int page = Address;
@@ -27,6 +27,9 @@ struct SetupView {
   int labelCursor = 0;  // position being edited
   int maxSpeedPercent = 100;
   int momentumMs = 0;
+  // 0 normally; 1..100 while NEXT (save) or PAGE (cancel) is being held.
+  int holdPercent = 0;
+  bool holdIsSave = true;
   // Info page (read-only)
   const char *ipText = nullptr;
   float batteryVolts = 0;

@@ -32,6 +32,7 @@ public:
         _holdReported = false;
       } else {
         _releasedEdge = true;
+        _lastPressMs = t - _pressedAt;
       }
     }
   }
@@ -50,6 +51,23 @@ public:
     return false;
   }
 
+  /// True on the press, then repeatedly while held (for +/- keys).
+  bool repeated(unsigned long firstDelayMs = 450, unsigned long everyMs = 110) {
+    if (_pressedEdge) {
+      _nextRepeat = _pressedAt + firstDelayMs;
+      return !_holdReported;
+    }
+    if (_stable && !_holdReported && millis() >= _nextRepeat) {
+      _nextRepeat += everyMs;
+      return true;
+    }
+    return false;
+  }
+
+  /// True on release of a short press: shorter than maxMs, not reported by
+  /// heldOnce() and not suppressed.
+  bool tapped(unsigned long maxMs = 600) const { return _releasedEdge && !_holdReported && _lastPressMs < maxMs; }
+
   /// Ignore the current press (e.g. the press that woke the throttle).
   void suppressCurrentPress() { _holdReported = true; }
 
@@ -63,4 +81,6 @@ private:
   bool _holdReported = false;
   unsigned long _changedAt = 0;
   unsigned long _pressedAt = 0;
+  unsigned long _nextRepeat = 0;
+  unsigned long _lastPressMs = 0;
 };

@@ -1,8 +1,9 @@
 // Tiburon Railroad Museum - DCC-EX single-locomotive throttle
 //
-// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), ANO wheel on
-// I2C (#6310, staff-only, under a cover), slide pot (#4219) for speed, and
-// illuminated push buttons for power, direction, horn, headlight and stop.
+// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), slide pot
+// (#4219) for speed, and buttons for power, direction, horn, headlight and
+// stop. Staff settings are reached with a key combination at power-on and
+// edited with the same four guest keys.
 // With BUTTONS_NEOKEY (the default on this branch) the four guest buttons are
 // MX key switches on a NeoKey 1x4 QT (#4980) and the power key is a NeoKey
 // socket breakout (#4978) wired straight to the Feather.
@@ -21,7 +22,6 @@
 #include "Battery.h"
 #include "Button.h"
 #include "Display.h"
-#include "NavWheel.h"
 #include "SpeedSlider.h"
 #include "config.h"
 
@@ -35,7 +35,6 @@
 // ---------------------------------------------------------------------------
 Display display;
 Battery battery;
-NavWheel wheel;
 SpeedSlider slider(PIN_SPEED_SLIDER, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
 
 Button btnPower(PIN_BTN_POWER);
@@ -95,9 +94,9 @@ unsigned long noticeUntil = 0;
 // Setup-mode editing state
 SetupView edit;
 constexpr int EDIT_DIGITS = 5;
-bool setupSelectArmed = false; // wait for the entering press to be released
+bool setupKeysArmed = false; // wait for the keys that opened setup to be released
 unsigned long setupLastInput = 0;
-bool setupHoldConsumed = false;
+bool setupComboPossible = true; // the setup combination only works just after power-on
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -416,13 +415,19 @@ void drawRunning() {
 }
 
 // ---------------------------------------------------------------------------
-// Setup mode (staff only, covered ANO wheel)
-//   Turn the wheel     - switch page: address / max speed / momentum / info
-//   Up / Down          - change the value (hold to repeat)
-//   Left / Right       - choose which address digit Up/Down changes
-//   Centre             - save everything and leave setup
-//   60 s with no input - leave setup without saving
+// Setup mode (staff only)
+// Open it by holding DIRECTION + STOP while switching on (see loop()). The
+// four guest keys then become, left to right:
+//   DIRECTION  PAGE  - next page (hold 2 s: leave WITHOUT saving)
+//   HORN       -     - decrease the value (hold to repeat)
+//   HEADLIGHT  +     - increase the value (hold to repeat)
+//   STOP       NEXT  - next digit / letter (hold 2 s: save and leave)
+// 60 s with no input leaves setup without saving.
 // ---------------------------------------------------------------------------
+bool anyGuestKeyDown() {
+  return btnDirection.isDown() || btnHorn.isDown() || btnHeadlight.isDown() || btnStop.isDown();
+}
+
 void enterSetup() {
   stateBeforeSetup = state;
   if (state == AppState::Running && sentSpeed != 0) {
@@ -440,7 +445,7 @@ void enterSetup() {
   edit.labelLength = LABEL_MAX_LEN;
   snprintf(edit.label, sizeof edit.label, "%-*s", LABEL_MAX_LEN, locoLabel);
   edit.labelCursor = 0;
-  setupSelectArmed = false;
+  setupKeysArmed = false;
   setupLastInput = millis();
   state = AppState::Setup;
 }
@@ -482,52 +487,61 @@ void handleSetup() {
   if (isConnected())
     dccex.check();
 
-  if (wheel.activity())
+  if (anyGuestKeyDown())
     setupLastInput = millis();
   if (millis() - setupLastInput > SETUP_TIMEOUT_MS) {
     leaveSetup(false);
     return;
   }
 
-  // Ignore the Select press that opened setup until it's released.
-  if (!setupSelectArmed) {
-    if (!wheel.isDown(NavWheel::Select))
-      setupSelectArmed = true;
+  // Ignore the keys that opened setup until they're all released.
+  if (!setupKeysArmed) {
+    if (!anyGuestKeyDown())
+      setupKeysArmed = true;
     return;
   }
 
-  // Wheel: change page (wraps around).
-  int turned = wheel.turned();
-  if (turned) {
-    int n = SetupView::PageCount;
-    edit.page = ((edit.page + turned) % n + n) % n;
+  Button &keyPage = btnDirection;
+  Button &keyMinus = btnHorn;
+  Button &keyPlus = btnHeadlight;
+  Button &keyNext = btnStop;
+
+  if (keyNext.heldOnce(SETUP_SAVE_HOLD_MS)) {
+    leaveSetup(true);
+    return;
+  }
+  if (keyPage.heldOnce(SETUP_SAVE_HOLD_MS)) {
+    leaveSetup(false);
+    return;
   }
 
-  // Up/Down: change the value on this page.
+  // PAGE: next page (wraps around). Acts on release, so a long hold
+  // (cancel) doesn't also turn the page.
+  if (keyPage.tapped())
+    edit.page = (edit.page + 1) % SetupView::PageCount;
+
   int delta = 0;
-  if (wheel.repeated(NavWheel::Up))
+  if (keyPlus.repeated())
     delta++;
-  if (wheel.repeated(NavWheel::Down))
+  if (keyMinus.repeated())
     delta--;
+  bool next = keyNext.tapped();
 
   switch (edit.page) {
   case SetupView::Address:
     if (delta) {
-      long next = long(edit.address) + long(delta) * powerOf10(edit.cursorDigit);
-      edit.address = constrain(next, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
+      long v = long(edit.address) + long(delta) * powerOf10(edit.cursorDigit);
+      edit.address = constrain(v, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
     }
-    if (wheel.pressed(NavWheel::Left) && edit.cursorDigit < EDIT_DIGITS - 1)
-      edit.cursorDigit++;
-    if (wheel.pressed(NavWheel::Right) && edit.cursorDigit > 0)
-      edit.cursorDigit--;
+    // NEXT walks the cursor from the ones digit leftwards, then wraps.
+    if (next)
+      edit.cursorDigit = (edit.cursorDigit + 1) % EDIT_DIGITS;
     break;
   case SetupView::Label:
     if (delta)
       stepLabelChar(edit.label, edit.labelCursor, delta);
-    if (wheel.pressed(NavWheel::Left) && edit.labelCursor > 0)
-      edit.labelCursor--;
-    if (wheel.pressed(NavWheel::Right) && edit.labelCursor < edit.labelLength - 1)
-      edit.labelCursor++;
+    if (next)
+      edit.labelCursor = (edit.labelCursor + 1) % edit.labelLength;
     break;
   case SetupView::MaxSpeed:
     edit.maxSpeedPercent =
@@ -539,9 +553,6 @@ void handleSetup() {
   default:
     break; // Info page is read-only
   }
-
-  if (wheel.pressed(NavWheel::Select))
-    leaveSetup(true);
 }
 
 void drawSetup() {
@@ -553,6 +564,15 @@ void drawSetup() {
   edit.batteryVolts = battery.voltage();
   edit.sliderRaw = slider.raw();
   edit.version = FIRMWARE_VERSION;
+  // Hold progress, shown once a hold is clearly more than a tap.
+  edit.holdPercent = 0;
+  for (bool save : {true, false}) {
+    unsigned long held = (save ? btnStop : btnDirection).heldFor();
+    if (setupKeysArmed && held > 300) {
+      edit.holdPercent = constrain(int(held * 100 / SETUP_SAVE_HOLD_MS), 1, 100);
+      edit.holdIsSave = save;
+    }
+  }
   display.showSetup(edit);
 }
 
@@ -572,9 +592,6 @@ void scanI2C() {
     case OLED_ADDRESS_PRIMARY:
     case OLED_ADDRESS_SECONDARY:
       name = "OLED display";
-      break;
-    case ANO_ADDRESS:
-      name = "ANO encoder wheel";
       break;
     case NEOKEY_ADDRESS:
       name = "NeoKey 1x4 buttons";
@@ -617,6 +634,16 @@ void updateLeds() {
     keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? COLOR_HORN_PRESSED : COLOR_HORN);
     keypad.setColor(NEOKEY_KEY_HEADLIGHT, headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
     keypad.setColor(NEOKEY_KEY_STOP, (waiting && !blink) ? 0 : COLOR_STOP);
+  } else if (state == AppState::Setup) {
+    // Each key lit in its setup colour; a held key turns white.
+    keypad.setColor(NEOKEY_KEY_DIRECTION, btnDirection.isDown() ? 0xFFFFFF : COLOR_SETUP_PAGE);
+    keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? 0xFFFFFF : COLOR_SETUP_MINUS);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, btnHeadlight.isDown() ? 0xFFFFFF : COLOR_SETUP_PLUS);
+    keypad.setColor(NEOKEY_KEY_STOP, btnStop.isDown() ? 0xFFFFFF : COLOR_SETUP_NEXT);
+  } else if (setupComboPossible && btnDirection.isDown() && btnStop.isDown()) {
+    // Setup combination being held at power-on: show that it's been seen.
+    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
+      keypad.setColor(k, blink ? 0xFFFFFF : 0);
   } else {
     for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
       keypad.setColor(k, 0);
@@ -689,8 +716,6 @@ void setup() {
   display.showSplash(FIRMWARE_VERSION);
 
   battery.begin();
-  if (!wheel.begin(ANO_ADDRESS))
-    Serial.println("ANO encoder not found (setup mode unavailable)");
   slider.begin();
 
   prefs.begin("throttle", false);
@@ -725,7 +750,6 @@ void loop() {
     b->update();
 #endif
   slider.update();
-  wheel.update();
   battery.update();
 
   // Diagnostics: report the slider's raw reading on the serial monitor when
@@ -741,7 +765,7 @@ void loop() {
 
   // Anything a person does counts as activity for the idle timer.
   if (btnPower.isDown() || btnDirection.isDown() || btnHorn.isDown() || btnStop.isDown() || btnHeadlight.isDown() ||
-      slider.changed() || wheel.activity())
+      slider.changed())
     lastActivity = millis();
 
   // Power button: hold to switch off.
@@ -756,15 +780,19 @@ void loop() {
   if (millis() > 10000 && battery.empty())
     powerDown("Batteries flat");
 
-  // Staff setup: hold the (covered) wheel's centre button.
-  if (state != AppState::Setup && wheel.present()) {
-    if (wheel.heldFor(NavWheel::Select) >= SETUP_HOLD_MS && !setupHoldConsumed) {
-      setupHoldConsumed = true;
+  // Staff setup: hold DIRECTION + STOP while switching on. Both keys must be
+  // down within SETUP_COMBO_WINDOW_MS of power-on and then held together for
+  // SETUP_HOLD_MS. After that window the combination does nothing, so guests
+  // pressing keys while driving can't open setup.
+  if (setupComboPossible && state != AppState::Setup) {
+    bool both = btnDirection.isDown() && btnStop.isDown();
+    if (both && min(btnDirection.heldFor(), btnStop.heldFor()) >= SETUP_HOLD_MS) {
+      setupComboPossible = false;
       enterSetup();
+    } else if (!both && millis() > SETUP_COMBO_WINDOW_MS) {
+      setupComboPossible = false;
     }
   }
-  if (!wheel.isDown(NavWheel::Select))
-    setupHoldConsumed = false;
 
   switch (state) {
   case AppState::Connecting:

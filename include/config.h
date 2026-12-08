@@ -30,7 +30,7 @@
 
 // ----- Locomotive defaults --------------------------------------------------
 // Address used the very first time a throttle boots. After that, the address
-// set with the hidden encoder is stored in flash and survives power-off.
+// set in staff setup mode is stored in flash and survives power-off.
 #ifndef DEFAULT_LOCO_ADDRESS
 #define DEFAULT_LOCO_ADDRESS 3
 #endif
@@ -130,8 +130,17 @@
 #define MAX_MOMENTUM_MS 250
 #define MOMENTUM_STEP_MS 5
 
-// ----- Setup mode (hidden encoder) -------------------------------------------
-#define SETUP_HOLD_MS 3000UL      // hold centre button this long to enter setup
+// ----- Setup mode (staff only) ------------------------------------------------
+// Open setup by holding DIRECTION + STOP while switching on. Both keys must be
+// down within SETUP_COMBO_WINDOW_MS of power-on, then held together for
+// SETUP_HOLD_MS. Later in a session the combination does nothing.
+#ifndef SETUP_HOLD_MS
+#define SETUP_HOLD_MS 2000UL
+#endif
+#ifndef SETUP_COMBO_WINDOW_MS
+#define SETUP_COMBO_WINDOW_MS 6000UL
+#endif
+#define SETUP_SAVE_HOLD_MS 2000UL // in setup: hold NEXT to save, hold PAGE to cancel
 #define SETUP_TIMEOUT_MS 60000UL  // leave setup without saving after inactivity
 
 // ----- Buttons -----------------------------------------------------------------
@@ -172,10 +181,15 @@
 #define COLOR_HEADLIGHT_ON 0xFFC000   // headlight key, bright when on...
 #define COLOR_HEADLIGHT_OFF 0x201800  // ...and dim when off
 #define COLOR_STOP 0xFF0000           // stop key (flashes while waiting for slider at 0)
+// Key colours in setup mode (white while held).
+#define COLOR_SETUP_PAGE 0x8000FF     // DIRECTION key = PAGE (purple)
+#define COLOR_SETUP_MINUS 0xFF2000    // HORN key = minus (orange-red)
+#define COLOR_SETUP_PLUS 0x0080FF     // HEADLIGHT key = plus (blue)
+#define COLOR_SETUP_NEXT 0x00FF00     // STOP key = NEXT / hold to save (green)
 
 // ----- Pins: Adafruit ESP32-S3 Feather (#5477) ------------------------------
-// I2C (STEMMA QT): SDA = GPIO3, SCL = GPIO4. The OLED, the ANO encoder, the
-// NeoKey 1x4 and the on-board battery monitor all share this bus.
+// I2C (STEMMA QT): SDA = GPIO3, SCL = GPIO4. The OLED, the NeoKey 1x4
+// and the on-board battery monitor all share this bus.
 // The Feather's silkscreen labels "5, 6, 9 ..." are the GPIO numbers.
 
 // Power key. Always on a Feather pin: only a pin can wake the ESP32 from
@@ -210,7 +224,6 @@
 // ----- I2C addresses ---------------------------------------------------------
 #define OLED_ADDRESS_PRIMARY 0x3D   // Adafruit #938 default
 #define OLED_ADDRESS_SECONDARY 0x3C // if the address jumper has been changed
-#define ANO_ADDRESS 0x49            // Adafruit #6310 default
 #define NEOKEY_ADDRESS 0x30         // Adafruit #4980 NeoKey 1x4 QT default
 
-#define FIRMWARE_VERSION "1.3.0-neokey"
+#define FIRMWARE_VERSION "1.4.0-neokey"

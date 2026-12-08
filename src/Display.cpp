@@ -184,6 +184,7 @@ void Display::showSetup(const SetupView &v) {
     // Draw one digit at a time so the digit being edited can be underlined.
     _u8g2.setFont(FONT_BIG_DIGITS);
     const int digitW = 16;
+    const int valueBaseline = 39; // a little higher, to leave room for the underline
     int x = (128 - v.numDigits * digitW) / 2;
     char d[2] = {0, 0};
     for (int i = v.numDigits - 1; i >= 0; i--) {
@@ -197,7 +198,7 @@ void Display::showSetup(const SetupView &v) {
         _u8g2.drawBox(dx, valueBaseline + 3, digitW - 3, 2);
     }
     _u8g2.setFont(FONT_SMALL);
-    _u8g2.drawStr(0, 55, "Up/Dn:+/-  L/R:digit");
+    _u8g2.drawStr(0, 53, "NEXT:digit hold:save");
     break;
   }
   case SetupView::Label: {
@@ -218,7 +219,7 @@ void Display::showSetup(const SetupView &v) {
         _u8g2.drawBox(cx + 1, valueBaseline - 1, cellW - 2, 2);
     }
     _u8g2.setFont(FONT_SMALL);
-    _u8g2.drawStr(0, 55, "Up/Dn:letter L/R:move");
+    _u8g2.drawStr(0, 53, "NEXT:letter hold:save");
     break;
   }
   case SetupView::MaxSpeed: {
@@ -234,7 +235,7 @@ void Display::showSetup(const SetupView &v) {
     int fill = (v.maxSpeedPercent * (bw - 4) + 50) / 100;
     _u8g2.drawBox(bx + 2, by + 2, fill, bh - 4);
     _u8g2.setFont(FONT_SMALL);
-    _u8g2.drawStr(0, 55, "Top of slider = this");
+    _u8g2.drawStr(0, 53, "Top of slider = this");
     break;
   }
   case SetupView::Momentum: {
@@ -259,7 +260,7 @@ void Display::showSetup(const SetupView &v) {
     } else {
       snprintf(buf, sizeof buf, "Instant response");
     }
-    _u8g2.drawStr(0, 55, buf);
+    _u8g2.drawStr(0, 53, buf);
     break;
   }
   case SetupView::Info: {
@@ -271,13 +272,36 @@ void Display::showSetup(const SetupView &v) {
     snprintf(buf, sizeof buf, "Slider raw %d", v.sliderRaw);
     _u8g2.drawStr(0, 43, buf);
     snprintf(buf, sizeof buf, "Firmware %s", v.version);
-    _u8g2.drawStr(0, 53, buf);
+    _u8g2.drawStr(0, 52, buf);
     break;
   }
   }
 
+  // Bottom row: what each of the four keys does, one label above each key
+  // (left to right: DIRECTION, HORN, HEADLIGHT, STOP). Hold NEXT to save.
+  // While NEXT (save) or PAGE (cancel) is being held, the row becomes a
+  // bar that fills up until the hold registers.
   _u8g2.setFont(FONT_TINY);
-  _u8g2.drawStr(0, 63, "Wheel:page   Centre:save");
+  _u8g2.drawHLine(0, 55, 128);
+  if (v.holdPercent > 0) {
+    const char *what = v.holdIsSave ? "SAVING" : "CANCEL";
+    int w = (v.holdPercent * 128 + 50) / 100;
+    _u8g2.drawBox(0, 56, w, 8);
+    _u8g2.setDrawColor(2); // XOR so the text shows on both halves
+    _u8g2.setFontMode(1);
+    _u8g2.drawStr((128 - _u8g2.getStrWidth(what)) / 2, 63, what);
+    _u8g2.setFontMode(0);
+    _u8g2.setDrawColor(1);
+  } else {
+    bool hasCursor = v.page == SetupView::Address || v.page == SetupView::Label;
+    const char *keys[4] = {"PAGE", "-", "+", hasCursor ? "NEXT" : "SAVE"};
+    for (int i = 0; i < 4; i++) {
+      int cx = 16 + i * 32;
+      _u8g2.drawStr(cx - _u8g2.getStrWidth(keys[i]) / 2, 63, keys[i]);
+      if (i)
+        _u8g2.drawVLine(i * 32, 56, 8);
+    }
+  }
   _u8g2.sendBuffer();
 }
 

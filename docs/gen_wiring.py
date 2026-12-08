@@ -3,7 +3,8 @@
 Usage: python3 docs/gen_wiring.py docs/wiring.svg
 
 Logical wiring diagram: Feather ESP32-S3 in the middle with both headers in
-silkscreen order, power key / NeoKey / battery on the right, slider/OLED/encoder on the left.
+silkscreen order, power key / NeoKey / battery on the right,
+slider and OLED on the left, slider/OLED/encoder on the left.
 If you change pins in include/config.h, update the power key section here too.
 """
 import sys
@@ -168,27 +169,21 @@ text(ox + 69, oy + 73, "CAB 1234", 12, "middle", "bold", "#e8f4ff")
 rect(ox + ow - 34, oy + oh - 24, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 rect(ox + ow - 34, oy + 10, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 
-nx, ny, nw, nh = 60, 800, 300, 120
-rect(nx, ny, nw, nh, fill="#fff", stroke="#444")
-text(nx + 14, ny + 22, "ANO NAVIGATION WHEEL", 15, "start", "bold")
-text(nx + 14, ny + 39, "#6310, I2C address 0x49", 11, "start", fill="#555")
-text(nx + 14, ny + 56, "STAFF ONLY: mount under a cover", 11, "start", "bold", "#c0262d")
-a(f"<circle cx='{nx + 230}' cy='{ny + 76}' r='30' fill='#333' stroke='#111' stroke-width='2'/>")
-a(f"<circle cx='{nx + 230}' cy='{ny + 76}' r='12' fill='#777' stroke='#111' stroke-width='1.5'/>")
-text(nx + 14, ny + 80, "Hold centre 3 s", 11, fill="#555")
-text(nx + 14, ny + 95, "to set the loco address", 11, fill="#555")
-rect(nx + nw - 34, ny + 10, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
-rect(nx + nw - 34, ny + nh - 24, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
-
 QT = "#555"
-# Feather STEMMA QT -> OLED (right-hand port), OLED (lower port) -> ANO
+# Feather STEMMA QT -> OLED (top port); OLED (lower port) -> NeoKey 1x4
 wire([(qx, qy + 6), (qx, 796), (410, 796), (410, oy + 17), (ox + ow - 8, oy + 17)], QT, 5)
-wire([(ox + ow - 21, oy + oh - 10), (ox + ow - 21, ny + 10)], QT, 5)
 text(418, 814, "STEMMA QT cable (I2C: SDA 3, SCL 4, 3V, GND)", 11, "start", fill="#555")
-text(ox + ow - 30, 772, "STEMMA QT cable", 11, "end", fill="#555")
-# ANO (second port) -> NeoKey 1x4
-wire([(nx + nw - 21, ny + nh - 10), (nx + nw - 21, 1020), (940, 1020), (940, ky + kh - 17), (kx - 6, ky + kh - 17)], QT, 5)
-text(600, 1038, "STEMMA QT cable to the NeoKey 1x4 (any order on the chain is fine)", 11, "middle", fill="#555")
+wire([(ox + ow - 21, oy + oh - 10), (ox + ow - 21, 1020), (940, 1020), (940, ky + kh - 17), (kx - 6, ky + kh - 17)], QT, 5)
+text(600, 1038, "STEMMA QT cable, OLED to NeoKey 1x4 (either order on the chain is fine)", 11, "middle", fill="#555")
+
+# ---------------------------------------------------------------- Staff setup note (bottom left)
+nx, ny, nw, nh = 60, 800, 260, 150
+rect(nx, ny, nw, nh, fill="#fffbe8", stroke="#c9a227")
+text(nx + 14, ny + 22, "STAFF SETUP (no extra parts)", 14, "start", "bold")
+for i, line in enumerate(["Hold DIR + STOP while pressing", "POWER, keep holding ~2 s.",
+                          "Then the keys are:", "PAGE   -   +   NEXT",
+                          "Hold NEXT 2 s: save", "Hold PAGE 2 s: cancel"]):
+    text(nx + 14, ny + 44 + i * 17, line, 12, "start", "bold" if i == 3 else "normal", "#333")
 
 # ---------------------------------------------------------------- Legend / notes
 lx, ly = 430, 830

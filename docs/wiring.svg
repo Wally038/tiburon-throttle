@@ -141,22 +141,18 @@
 <text x='129' y='713' font-size='12' text-anchor='middle' font-weight='bold' fill='#e8f4ff' font-family='Helvetica, Arial, sans-serif' >CAB 1234</text>
 <rect x='326' y='712' width='26' height='14' rx='2' fill='#f2f2f2' stroke='#555' stroke-width='1.5' />
 <rect x='326' y='650' width='26' height='14' rx='2' fill='#f2f2f2' stroke='#555' stroke-width='1.5' />
-<rect x='60' y='800' width='300' height='120' rx='6' fill='#fff' stroke='#444' stroke-width='1.5' />
-<text x='74' y='822' font-size='15' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif' >ANO NAVIGATION WHEEL</text>
-<text x='74' y='839' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >#6310, I2C address 0x49</text>
-<text x='74' y='856' font-size='11' text-anchor='start' font-weight='bold' fill='#c0262d' font-family='Helvetica, Arial, sans-serif' >STAFF ONLY: mount under a cover</text>
-<circle cx='290' cy='876' r='30' fill='#333' stroke='#111' stroke-width='2'/>
-<circle cx='290' cy='876' r='12' fill='#777' stroke='#111' stroke-width='1.5'/>
-<text x='74' y='880' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >Hold centre 3 s</text>
-<text x='74' y='895' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >to set the loco address</text>
-<rect x='326' y='810' width='26' height='14' rx='2' fill='#f2f2f2' stroke='#555' stroke-width='1.5' />
-<rect x='326' y='896' width='26' height='14' rx='2' fill='#f2f2f2' stroke='#555' stroke-width='1.5' />
 <polyline points='566,778 566,796 410,796 410,657 352,657' fill='none' stroke='#555' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/>
-<polyline points='339,726 339,810' fill='none' stroke='#555' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/>
 <text x='418' y='814' font-size='11' text-anchor='start' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >STEMMA QT cable (I2C: SDA 3, SCL 4, 3V, GND)</text>
-<text x='330' y='772' font-size='11' text-anchor='end' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >STEMMA QT cable</text>
-<polyline points='339,910 339,1020 940,1020 940,683 954,683' fill='none' stroke='#555' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/>
-<text x='600' y='1038' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >STEMMA QT cable to the NeoKey 1x4 (any order on the chain is fine)</text>
+<polyline points='339,726 339,1020 940,1020 940,683 954,683' fill='none' stroke='#555' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/>
+<text x='600' y='1038' font-size='11' text-anchor='middle' font-weight='normal' fill='#555' font-family='Helvetica, Arial, sans-serif' >STEMMA QT cable, OLED to NeoKey 1x4 (either order on the chain is fine)</text>
+<rect x='60' y='800' width='260' height='150' rx='6' fill='#fffbe8' stroke='#c9a227' stroke-width='1.5' />
+<text x='74' y='822' font-size='14' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif' >STAFF SETUP (no extra parts)</text>
+<text x='74' y='844' font-size='12' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >Hold DIR + STOP while pressing</text>
+<text x='74' y='861' font-size='12' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >POWER, keep holding ~2 s.</text>
+<text x='74' y='878' font-size='12' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >Then the keys are:</text>
+<text x='74' y='895' font-size='12' text-anchor='start' font-weight='bold' fill='#333' font-family='Helvetica, Arial, sans-serif' >PAGE   -   +   NEXT</text>
+<text x='74' y='912' font-size='12' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >Hold NEXT 2 s: save</text>
+<text x='74' y='929' font-size='12' text-anchor='start' font-weight='normal' fill='#333' font-family='Helvetica, Arial, sans-serif' >Hold PAGE 2 s: cancel</text>
 <rect x='430' y='830' width='500' height='175' rx='6' fill='#fff' stroke='#bbb' stroke-width='1.5' />
 <text x='444' y='852' font-size='14' text-anchor='start' font-weight='bold' fill='#222' font-family='Helvetica, Arial, sans-serif' >Key and notes</text>
 <polyline points='446,868 480,868' fill='none' stroke='#2266cc' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/>
