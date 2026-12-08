@@ -13,9 +13,12 @@ public:
     _changedAt = millis();
   }
 
-  void update() {
+  /// Read the pin (active low) and update the debounced state.
+  void update() { update(digitalRead(_pin) == LOW); }
+
+  /// Update from a state read elsewhere (e.g. a key on an I2C keypad).
+  void update(bool now) {
     _pressedEdge = _releasedEdge = false;
-    bool now = (digitalRead(_pin) == LOW);
     unsigned long t = millis();
     if (now != _raw) {
       _raw = now;

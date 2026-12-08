@@ -3,6 +3,9 @@
 // Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), ANO wheel on
 // I2C (#6310, staff-only, under a cover), slide pot (#4219) for speed, and
 // illuminated push buttons for power, direction, horn, headlight and stop.
+// With BUTTONS_NEOKEY (the default on this branch) the four guest buttons are
+// MX key switches on a NeoKey 1x4 QT (#4980) and the power key is a NeoKey
+// socket breakout (#4978) wired straight to the Feather.
 //
 // See README.md for wiring and operation.
 
@@ -22,6 +25,11 @@
 #include "SpeedSlider.h"
 #include "config.h"
 
+#if BUTTONS_NEOKEY
+#include "NeoKeyPad.h"
+#include <Adafruit_NeoPixel.h>
+#endif
+
 // ---------------------------------------------------------------------------
 // Hardware objects
 // ---------------------------------------------------------------------------
@@ -31,10 +39,22 @@ NavWheel wheel;
 SpeedSlider slider(PIN_SPEED_SLIDER, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
 
 Button btnPower(PIN_BTN_POWER);
+#if BUTTONS_NEOKEY
+// The guest keys live on the NeoKey board; these Button objects only do the
+// debouncing and edge detection, fed from keypad.isDown() every loop.
+constexpr uint8_t NO_PIN = 255;
+Button btnDirection(NO_PIN);
+Button btnHorn(NO_PIN);
+Button btnStop(NO_PIN);
+Button btnHeadlight(NO_PIN);
+NeoKeyPad keypad;
+Adafruit_NeoPixel powerPixel(1, PIN_POWER_PIXEL_DATA, NEO_GRB + NEO_KHZ800);
+#else
 Button btnDirection(PIN_BTN_DIRECTION);
 Button btnHorn(PIN_BTN_HORN);
 Button btnStop(PIN_BTN_STOP);
 Button btnHeadlight(PIN_BTN_HEADLIGHT);
+#endif
 
 WiFiClient client;
 DCCEXProtocol dccex;
@@ -192,8 +212,17 @@ int powerOf10(int n) {
   delay(1500); // let people read the message
   display.powerOff();
 
+#if BUTTONS_NEOKEY
+  keypad.allOff();
+  powerPixel.clear();
+  powerPixel.show();
+  delay(2);
+  digitalWrite(PIN_POWER_PIXEL_VCC, LOW); // the pixel draws ~1 mA even when dark
+  pinMode(PIN_POWER_PIXEL_DATA, INPUT);   // don't back-power it through the data pin
+#else
   for (uint8_t pin : {PIN_LED_POWER, PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP})
     digitalWrite(pin, LOW);
+#endif
 
   // Don't go to sleep while the power button is still held, or it would
   // wake straight back up.
@@ -374,6 +403,11 @@ void drawRunning() {
   } else if (lockReason != LockReason::None && slider.speed() != 0) {
     v.message = (lockReason == LockReason::Stopped) ? "STOPPED: slide to 0" : "Slide speed to 0";
     v.messageInverted = true;
+#if BUTTONS_NEOKEY
+  } else if (!keypad.present()) {
+    v.message = "Button board not found";
+    v.messageInverted = true;
+#endif
   } else if (lowBattery && (millis() / 2000) % 2) {
     v.message = "BATTERY LOW";
     v.messageInverted = true;
@@ -542,6 +576,9 @@ void scanI2C() {
     case ANO_ADDRESS:
       name = "ANO encoder wheel";
       break;
+    case NEOKEY_ADDRESS:
+      name = "NeoKey 1x4 buttons";
+      break;
     case 0x36:
       name = "MAX17048 battery monitor (on the Feather)";
       break;
@@ -562,14 +599,37 @@ void scanI2C() {
 void updateLeds() {
   bool running = (state == AppState::Running);
   bool blink = (millis() / 400) % 2;
+  // STOP blinks while waiting for the slider to come back to zero.
+  bool waiting = lockReason != LockReason::None && slider.speed() != 0;
+#if BUTTONS_NEOKEY
+  // Power key stays lit; it flashes quickly if the screen wasn't found.
+  uint32_t power = (display.present() || (millis() / 150) % 2) ? COLOR_POWER : 0;
+  static uint32_t powerShown = 0xFFFFFFFF;
+  if (power != powerShown) {
+    powerShown = power;
+    powerPixel.setPixelColor(0, power);
+    powerPixel.show();
+  }
+  if (!keypad.present())
+    return;
+  if (running) {
+    keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
+    keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? COLOR_HORN_PRESSED : COLOR_HORN);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
+    keypad.setColor(NEOKEY_KEY_STOP, (waiting && !blink) ? 0 : COLOR_STOP);
+  } else {
+    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
+      keypad.setColor(k, 0);
+  }
+  keypad.show();
+#else
   // Power light stays on; it flashes quickly if the screen wasn't found.
   digitalWrite(PIN_LED_POWER, display.present() ? HIGH : ((millis() / 150) % 2));
   digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
   digitalWrite(PIN_LED_DIRECTION, running);
   digitalWrite(PIN_LED_HORN, running);
-  // STOP blinks while waiting for the slider to come back to zero.
-  bool waiting = lockReason != LockReason::None && slider.speed() != 0;
   digitalWrite(PIN_LED_STOP, running && (waiting ? blink : true));
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -577,12 +637,22 @@ void updateLeds() {
 // ---------------------------------------------------------------------------
 void setup() {
   // Light the power button first so it's obvious the press worked.
+#if BUTTONS_NEOKEY
+  pinMode(PIN_POWER_PIXEL_VCC, OUTPUT);
+  digitalWrite(PIN_POWER_PIXEL_VCC, HIGH);
+  delay(5);
+  powerPixel.begin();
+  powerPixel.setBrightness(KEY_BRIGHTNESS);
+  powerPixel.setPixelColor(0, COLOR_POWER);
+  powerPixel.show();
+#else
   pinMode(PIN_LED_POWER, OUTPUT);
   digitalWrite(PIN_LED_POWER, HIGH);
   for (uint8_t pin : {PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP}) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
   }
+#endif
 
   // The wake pin was configured as an RTC pin for deep sleep; hand it back.
   rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BTN_POWER));
@@ -603,8 +673,14 @@ void setup() {
   Wire.setClock(400000);
   scanI2C();
 
+#if BUTTONS_NEOKEY
+  btnPower.begin();
+  if (!keypad.begin(NEOKEY_ADDRESS, KEY_BRIGHTNESS))
+    Serial.println("NeoKey 1x4 not found at 0x30 - check the STEMMA QT cable");
+#else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->begin();
+#endif
   // The press that woke us must not immediately count as "hold to power off".
   btnPower.suppressCurrentPress();
 
@@ -637,8 +713,17 @@ void setup() {
 }
 
 void loop() {
+#if BUTTONS_NEOKEY
+  btnPower.update();
+  keypad.update();
+  btnDirection.update(keypad.isDown(NEOKEY_KEY_DIRECTION));
+  btnHorn.update(keypad.isDown(NEOKEY_KEY_HORN));
+  btnStop.update(keypad.isDown(NEOKEY_KEY_STOP));
+  btnHeadlight.update(keypad.isDown(NEOKEY_KEY_HEADLIGHT));
+#else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->update();
+#endif
   slider.update();
   wheel.update();
   battery.update();

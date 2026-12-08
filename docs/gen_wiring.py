@@ -3,14 +3,14 @@
 Usage: python3 docs/gen_wiring.py docs/wiring.svg
 
 Logical wiring diagram: Feather ESP32-S3 in the middle with both headers in
-silkscreen order, buttons on the right, slider/OLED/encoder on the left.
-If you change pins in include/config.h, update the buttons table here too.
+silkscreen order, power key / NeoKey / battery on the right, slider/OLED/encoder on the left.
+If you change pins in include/config.h, update the power key section here too.
 """
 import sys
 
 
 out = sys.argv[1]
-W, H = 1300, 1010
+W, H = 1300, 1050
 FONT = "font-family='Helvetica, Arial, sans-serif'"
 svg = []
 a = svg.append
@@ -70,7 +70,7 @@ PIN_STEP = 30
 LY0 = FY + 45
 RY0 = LY0 + 3 * PIN_STEP
 pin = {}
-used = {"3V", "GND", "A0", "A1", "A2", "A5", "13", "12", "11", "10", "9", "6", "5"}
+used = {"3V", "GND", "A0", "A5", "12", "5"}
 for i, p in enumerate(left_pins):
     y = LY0 + i * PIN_STEP
     pin[p] = (FX, y)
@@ -82,84 +82,59 @@ for i, p in enumerate(right_pins):
     dot(FX + FW, y, 5, "#f5c542" if p in used else "#8892a6")
     text(FX + FW - 12, y + 4, p, 12, "end", "bold" if p in used else "normal", "#fff" if p in used else "#aab4c8")
 
-# ---------------------------------------------------------------- Buttons (right)
-BX, BW, BH = 960, 300, 112
-buttons = [
-    # name, part, colour, switch pin, LED pin, LED pin label, LED from left header?
-    ("HEADLIGHT", "16 mm illuminated, yellow", "#f2c12e", "11", "13", "13", False),
-    ("POWER", "#560 rugged metal, green ring", "#3aa655", "5", "12", "12", False),
-    ("STOP", "#1439 16 mm illuminated, red", "#d93b30", "10", "A2", "A2", True),
-    ("HORN", "#1441 16 mm illuminated", "#3b7dd8", "9", "A1", "A1", True),
-    ("DIRECTION", "#1440 16 mm illuminated", "#8e5cc7", "6", "A0", "A0", True),
-]
-SW_COLOR = "#2266cc"
-LED_COLOR = "#e07b00"
-by0 = 120
-gap = 16
-right_lanes = iter(range(746, 746 + 20 * 8, 20))
-top_lane_y = {"A0": 132, "A1": 117, "A2": 102}
-left_lane_x = {"A0": 500, "A1": 486, "A2": 472}
-far_lane_x = {"A2": 932, "A1": 916, "A0": 900}
-
-term = {}
-for k, (name, part, col, swp, ledp, ledlbl, from_left) in enumerate(buttons):
-    y = by0 + k * (BH + gap)
-    rect(BX, y, BW, BH, fill="#fff", stroke="#444")
-    a(f"<circle cx='{BX + BW - 46}' cy='{y + BH/2}' r='24' fill='{col}' stroke='#333' stroke-width='2'/>")
-    a(f"<circle cx='{BX + BW - 46}' cy='{y + BH/2}' r='15' fill='none' stroke='#fff' stroke-width='2' opacity='0.7'/>")
-    text(BX + 14, y + 22, name, 15, "start", "bold")
-    text(BX + 14, y + 39, part, 11, "start", fill="#555")
-    sy, ly = y + 64, y + 92
-    # terminals on the left edge: switch and LED+
-    is_power = (name == "POWER")
-    sw_lbl = f"NO: pin {swp}" if is_power else f"switch: pin {swp}"
-    dot(BX, sy, 4.5); text(BX + 10, sy + 4, sw_lbl, 11, "start", "bold", SW_COLOR)
-    dot(BX, ly, 4.5); text(BX + 10, ly + 4, f"LED +: pin {ledlbl}", 11, "start", "bold", LED_COLOR)
-    # other switch lug and LED- go to GND
-    text(BX + 182, sy + 4, "C (common)" if is_power else "other lug", 11, "end", fill="#555")
-    if is_power:
-        # The #560 has a changeover switch: C, NO and NC. NC stays unconnected.
-        text(BX + 182, y + 22, "NC: not used", 11, "end", "bold", "#c0262d")
-    text(BX + 182, ly + 4, "LED -", 11, "end", fill="#555")
-    ground(BX + 186, sy - 4, "right")
-    ground(BX + 186, ly - 4, "right")
-    term[name] = (sy, ly)
-
-# Route switch wires and right-header LED wires.
-def route_right(pin_key, ty, color):
-    px, py = pin[pin_key]
-    lx = next(right_lanes)
-    wire([(px, py), (lx, py), (lx, ty), (BX, ty)], color)
-
-def route_left_over_top(pin_key, ty, color):
-    px, py = pin[pin_key]
-    xl = left_lane_x[pin_key]
-    yt = top_lane_y[pin_key]
-    lx = far_lane_x[pin_key]
-    wire([(px, py), (xl, py), (xl, yt), (lx, yt), (lx, ty), (BX, ty)], color)
-
-for name, part, col, swp, ledp, ledlbl, from_left in buttons:
-    sy, ly = term[name]
-    route_right("R" + swp, sy, SW_COLOR)
-for name, part, col, swp, ledp, ledlbl, from_left in buttons:
-    sy, ly = term[name]
-    if from_left:
-        route_left_over_top(ledp, ly, LED_COLOR)
-    else:
-        route_right("R" + ledp, ly, LED_COLOR)
-
 # ---------------------------------------------------------------- Battery (top right)
-bx, by, bw, bh = 960, 770, 300, 112
+BX, BW = 960, 300
+bx, by, bw, bh = BX, 110, BW, 112
 rect(bx, by, bw, bh, fill="#fff", stroke="#444")
 text(bx + 14, by + 22, "3 x AA NiMH HOLDER", 15, "start", "bold")
 text(bx + 14, by + 39, "#4779 / #3287, on/off switch, JST-PH", 11, "start", fill="#555")
 text(bx + 14, by + 58, "Switch OFF before plugging in USB!", 12, "start", "bold", "#c0262d")
 text(bx + 14, by + 76, "Third-party holder? Check polarity.", 11, "start", fill="#c0262d")
-# wires from the JST up and over to the holder
 jx_neg, jx_pos, jy = FX + 147, FX + 167, FY - 14
 wire([(jx_pos, jy), (jx_pos, 88), (946, 88), (946, by + 34), (bx, by + 34)], "#d22", 3)
 wire([(jx_neg, jy), (jx_neg, 76), (952, 76), (952, by + 54), (bx, by + 54)], "#111", 3)
 text(bx + 14, by + 98, "Red (+) and black (-) plug into BATT.", 11, "start", fill="#333")
+
+# ---------------------------------------------------------------- Power key (right)
+SW_COLOR = "#2266cc"
+LED_COLOR = "#e07b00"
+DATA_COLOR = "#8e3cc7"
+px0, py0, pw, ph = BX, 250, BW, 220
+rect(px0, py0, pw, ph, fill="#fff", stroke="#444")
+text(px0 + 14, py0 + 22, "POWER KEY", 15, "start", "bold")
+text(px0 + 14, py0 + 39, "NeoKey socket breakout #4978 + MX switch", 11, "start", fill="#555")
+text(px0 + 14, py0 + 54, "Pads on the back: A C + - I O", 11, "start", fill="#555")
+a(f"<rect x='{px0 + pw - 74}' y='{py0 + 70}' width='56' height='56' rx='6' fill='#3aa655' stroke='#333' stroke-width='2'/>")
+a(f"<rect x='{px0 + pw - 64}' y='{py0 + 80}' width='36' height='36' rx='4' fill='none' stroke='#fff' stroke-width='2' opacity='0.7'/>")
+t_a, t_i, t_v = py0 + 80, py0 + 120, py0 + 160
+for ty, lbl, col in [(t_a, "A (switch): pin 5", SW_COLOR), (t_i, "I (pixel data): pin 12", DATA_COLOR),
+                     (t_v, "+ (pixel power): pin A0", LED_COLOR)]:
+    dot(BX, ty, 4.5)
+    text(BX + 10, ty + 4, lbl, 11, "start", "bold", col)
+text(px0 + 14, py0 + 192, "C (switch) and - (GND): to GND", 11, "start", fill="#555")
+ground(px0 + 200, py0 + 188, "right")
+text(px0 + 14, py0 + 208, "O: not used", 11, "start", "bold", "#c0262d")
+
+px, pyv = pin["R5"]
+wire([(px, pyv), (760, pyv), (760, t_a), (BX, t_a)], SW_COLOR)
+px, pyv = pin["R12"]
+wire([(px, pyv), (780, pyv), (780, t_i), (BX, t_i)], DATA_COLOR)
+px, pyv = pin["A0"]
+wire([(px, pyv), (500, pyv), (500, 132), (920, 132), (920, t_v), (BX, t_v)], LED_COLOR)
+
+# ---------------------------------------------------------------- NeoKey 1x4 (right)
+kx, ky, kw, kh = BX, 500, BW, 200
+rect(kx, ky, kw, kh, fill="#fff", stroke="#444")
+text(kx + 14, ky + 22, "GUEST KEYS: NeoKey 1x4 QT", 15, "start", "bold")
+text(kx + 14, ky + 39, "#4980, I2C address 0x30, 4 x MX switches", 11, "start", fill="#555")
+keys = [("DIR", "#3aa655"), ("HORN", "#3b7dd8"), ("LIGHT", "#f2c12e"), ("STOP", "#d93b30")]
+for i, (lbl, col) in enumerate(keys):
+    x = kx + 22 + i * 68
+    a(f"<rect x='{x}' y='{ky + 56}' width='54' height='54' rx='6' fill='{col}' stroke='#333' stroke-width='2'/>")
+    text(x + 27, ky + 128, f"{i}: {lbl}", 11, "middle", "bold")
+text(kx + 14, ky + 152, "Key order left to right is set in config.h", 11, "start", fill="#555")
+text(kx + 14, ky + 168, "(NEOKEY_KEY_...). No other wiring needed.", 11, "start", fill="#555")
+rect(kx - 6, ky + kh - 30, 14, 26, fill="#f2f2f2", stroke="#555", rx=2)
 
 # ---------------------------------------------------------------- Slider (left)
 sx, sy0, sw_, sh = 60, 330, 300, 150
@@ -203,6 +178,7 @@ a(f"<circle cx='{nx + 230}' cy='{ny + 76}' r='12' fill='#777' stroke='#111' stro
 text(nx + 14, ny + 80, "Hold centre 3 s", 11, fill="#555")
 text(nx + 14, ny + 95, "to set the loco address", 11, fill="#555")
 rect(nx + nw - 34, ny + 10, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
+rect(nx + nw - 34, ny + nh - 24, 26, 14, fill="#f2f2f2", stroke="#555", rx=2)
 
 QT = "#555"
 # Feather STEMMA QT -> OLED (right-hand port), OLED (lower port) -> ANO
@@ -210,12 +186,16 @@ wire([(qx, qy + 6), (qx, 796), (410, 796), (410, oy + 17), (ox + ow - 8, oy + 17
 wire([(ox + ow - 21, oy + oh - 10), (ox + ow - 21, ny + 10)], QT, 5)
 text(418, 814, "STEMMA QT cable (I2C: SDA 3, SCL 4, 3V, GND)", 11, "start", fill="#555")
 text(ox + ow - 30, 772, "STEMMA QT cable", 11, "end", fill="#555")
+# ANO (second port) -> NeoKey 1x4
+wire([(nx + nw - 21, ny + nh - 10), (nx + nw - 21, 1020), (940, 1020), (940, ky + kh - 17), (kx - 6, ky + kh - 17)], QT, 5)
+text(600, 1038, "STEMMA QT cable to the NeoKey 1x4 (any order on the chain is fine)", 11, "middle", fill="#555")
 
 # ---------------------------------------------------------------- Legend / notes
 lx, ly = 430, 830
-rect(lx, ly, 500, 160, fill="#fff", stroke="#bbb")
+rect(lx, ly, 500, 175, fill="#fff", stroke="#bbb")
 text(lx + 14, ly + 22, "Key and notes", 14, "start", "bold")
-items = [(SW_COLOR, "button switch to Feather pin"), (LED_COLOR, "button LED + to Feather pin"),
+items = [(SW_COLOR, "power switch to Feather pin"), (LED_COLOR, "power key NeoPixel + (switched)"),
+         (DATA_COLOR, "power key NeoPixel data"),
          ("#d22", "3V / battery +"), ("#1a9a50", "slider wiper (analog)"), ("#555", "STEMMA QT (I2C) cable")]
 for i, (c, lbl) in enumerate(items):
     yy = ly + 42 + i * 18
@@ -225,9 +205,9 @@ ground(lx + 250, ly + 34, "right")
 text(lx + 282, ly + 42, "= GND (any Feather GND pin;", 11)
 text(lx + 282, ly + 56, "grounds can be daisy-chained)", 11)
 notes = ["Wires that cross without a dot are not connected.",
-         "Buttons need no resistors (internal pull-ups).",
-         "Check each button LED is bright enough at 3.3 V.",
-         "Pins A3, A4, SCK, MO, MI, RX, TX are free."]
+         "No resistors needed (internal pull-up).",
+         "Panel: 14 mm square cutouts, 1.5 mm plate.",
+         "Free: A1-A4, 6, 9-11, 13, SCK, MO, MI, RX, TX."]
 for i, n in enumerate(notes):
     text(lx + 250, ly + 82 + i * 18, n, 11, fill="#333")
 
