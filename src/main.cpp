@@ -875,7 +875,7 @@ void loop() {
 
   // Power button: hold to switch off.
   if (btnPower.heldOnce(POWER_HOLD_MS))
-    powerDown("Goodbye!");
+    powerDown("Thanks for visiting!");
 
   if (millis() - lastActivity >= IDLE_TIMEOUT_MS)
     powerDown("Idle for 5 minutes");
