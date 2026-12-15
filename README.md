@@ -188,8 +188,9 @@ from setup mode (below), so the address isn't built into the firmware.
 ## Operation (guests)
 
 1. Press the **green power key**. It lights up and the screen shows
-   "Joining WiFi..." and then "Finding trains...", with a little steam train
-   chuffing across the bottom of the screen while it waits.
+   "Joining WiFi..." and then "Finding trains...". While it waits, a little
+   steam train chuffs across the bottom of the screen with flat cars spelling
+   out "TIBURON RAIL ROAD" and a caboose on the end.
 2. When the cab screen appears, slide the speed control to **0**. The train
    won't move until you do.
 3. Push the slider up to go faster.
@@ -300,7 +301,7 @@ so they survive updates. Settings you might change:
 |---|---|
 | `src/main.cpp` | State machine (connecting / running / setup), guest controls, power-off |
 | `src/Display.*` | Screen layouts (U8g2, SSD1306) |
-| `src/TrainAnimation.*` | The train that runs across the screen while connecting |
+| `src/TrainAnimation.*` | The train that runs across the screen while connecting (the words are in `WORDS[]`) |
 | `src/SpeedSlider.*` | Filtered, jitter-free slider reading |
 | `src/SeesawBoards.*` | NeoSlider (reading and lights) and finding seesaw boards by product ID |
 | `src/Battery.*` | Pack voltage and percentage (NiMH curve; MAX17048 / LC709203F) |

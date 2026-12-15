@@ -4,22 +4,48 @@
 namespace {
 constexpr int SCREEN_W = 128;
 constexpr int RAIL_Y = 60;            // top of the rail
-constexpr float SPEED_PX_PER_S = 34;  // how fast the train crosses
+constexpr float SPEED_PX_PER_S = 36;  // how fast the train crosses
 constexpr int LOCO_LEN = 42;          // cab back to cowcatcher tip
-constexpr int COACH_LEN = 28;
-constexpr int GAP = 4;                // coupling between coach and loco
-constexpr int TRAIN_LEN = COACH_LEN + GAP + LOCO_LEN;
-constexpr int LOOP_PX = SCREEN_W + TRAIN_LEN + 24; // a short pause off-screen
+constexpr int GAP = 4;                // coupling between cars
+constexpr int CABOOSE_LEN = 28;
+// One flat car per word, each carrying its word as the load.
+const char *const WORDS[] = {"TIBURON", "RAIL", "ROAD"};
+constexpr int NUM_FLATS = sizeof(WORDS) / sizeof(WORDS[0]);
+const uint8_t *const LOAD_FONT = u8g2_font_helvB08_tr;
+constexpr int FLAT_PAD = 4;           // deck overhang each side of the word
+
+// Where each word's load sits this frame (left end, unmirrored), so it can
+// be written the right way round after the picture is mirrored.
+int wordX[NUM_FLATS];
+int wordBob[NUM_FLATS];
+bool wordShown[NUM_FLATS];
+
+// Worked out from the font on the first frame.
+int flatLen[NUM_FLATS];
+int loopPx = 0; // distance between one pass of the train and the next
 constexpr unsigned long PUFF_EVERY_MS = 320;
 constexpr unsigned long PUFF_LIFE_MS = 1500;
 constexpr float DRIVER_R = 5;         // driving wheel radius
 
-/// Distance travelled (px) at time ms; the train's left end is at
-/// distance - TRAIN_LEN, wrapping round once it has left the screen.
+void measureTrain(U8G2 &g) {
+  if (loopPx)
+    return;
+  g.setFont(LOAD_FONT);
+  int len = LOCO_LEN;
+  for (int i = 0; i < NUM_FLATS; i++) {
+    flatLen[i] = g.getStrWidth(WORDS[i]) + 2 * FLAT_PAD;
+    len += GAP + flatLen[i];
+  }
+  len += GAP + CABOOSE_LEN;
+  loopPx = SCREEN_W + len + 30; // a short pause off-screen between passes
+}
+
+/// Distance travelled (px) at time ms. The loco's front reaches the left
+/// edge of the screen at the start of each pass; the cars trail behind.
 float distanceAt(unsigned long ms) { return ms * SPEED_PX_PER_S / 1000.0f; }
 int locoXAt(unsigned long ms) {
-  int d = int(distanceAt(ms)) % LOOP_PX;
-  return d - LOCO_LEN; // loco's left (cab) edge; the coach trails behind
+  int d = int(distanceAt(ms)) % loopPx;
+  return d - LOCO_LEN; // loco's left (cab) edge
 }
 
 void wheel(U8G2 &g, int cx, int cy, int r, float angle) {
@@ -46,16 +72,41 @@ void track(U8G2 &g) {
     g.drawBox(x, RAIL_Y + 2, 4, 2); // sleepers
 }
 
-void coach(U8G2 &g, int x, int bob, float angle) {
-  int top = RAIL_Y - 19 + bob;
-  g.drawRBox(x, top, COACH_LEN, 3, 1);       // roof
-  g.drawFrame(x + 1, top + 3, COACH_LEN - 2, 11); // body
-  for (int w = 0; w < 4; w++)                 // windows
-    g.drawBox(x + 4 + w * 6, top + 5, 4, 4);
-  g.drawHLine(x + 1, top + 11, COACH_LEN - 2); // waist line
-  g.drawHLine(x + COACH_LEN - 1, RAIL_Y - 7, GAP + 1); // coupling
+/// A flat car carrying a word in big letters. x is its left end.
+void flatCar(U8G2 &g, int x, int len, int bob, float angle) {
+  const int deck = RAIL_Y - 8 + bob;
+  g.drawBox(x, deck, len, 2);                    // deck
+  g.drawHLine(x + 3, deck + 2, len - 6);         // underframe
+  // The word itself is drawn later, after mirroring (see drawTrainScene).
+  g.drawHLine(x + len, RAIL_Y - 6, GAP);         // coupling to the car ahead
+  wheel(g, x + 5, RAIL_Y - 3, 3, angle);
+  wheel(g, x + len - 6, RAIL_Y - 3, 3, angle);
+}
+
+/// The caboose bringing up the rear: a cupola on the roof, end platforms
+/// with railings, and a marker lamp that blinks at the back.
+void caboose(U8G2 &g, int x, int bob, float angle, unsigned long ms) {
+  const int floorY = RAIL_Y - 7 + bob;
+  const int top = floorY - 11;
+  g.drawBox(x, floorY, CABOOSE_LEN, 2);               // floor and platforms
+  g.drawRBox(x + 3, top - 2, CABOOSE_LEN - 6, 3, 1);  // roof
+  g.drawFrame(x + 4, top, CABOOSE_LEN - 8, 11);       // body
+  g.drawBox(x + 11, top - 6, 7, 4);                   // cupola
+  g.drawBox(x + 10, top - 7, 9, 1);                   // cupola roof
+  g.setDrawColor(0);
+  g.drawBox(x + 13, top - 5, 3, 2);                   // cupola window
+  g.setDrawColor(1);
+  g.drawBox(x + 7, top + 3, 4, 4);                    // windows
+  g.drawBox(x + 17, top + 3, 4, 4);
+  for (int side : {x, x + CABOOSE_LEN - 1}) {         // platform railings
+    g.drawVLine(side, floorY - 5, 5);
+    g.drawHLine(side < x + 2 ? side : side - 2, floorY - 5, 3);
+  }
+  if ((ms / 500) % 2)                                 // blinking marker lamp
+    g.drawBox(x - 2, top + 1, 2, 2);
+  g.drawHLine(x + CABOOSE_LEN, RAIL_Y - 6, GAP);      // coupling
   wheel(g, x + 6, RAIL_Y - 3, 3, angle);
-  wheel(g, x + COACH_LEN - 7, RAIL_Y - 3, 3, angle);
+  wheel(g, x + CABOOSE_LEN - 7, RAIL_Y - 3, 3, angle);
 }
 
 void loco(U8G2 &g, int x, int bob, float angle, unsigned long ms) {
@@ -123,17 +174,59 @@ void smoke(U8G2 &g, unsigned long ms, int top) {
   }
   g.setMaxClipWindow();
 }
+/// Mirror rows top..63 of the frame buffer left to right. (SSD1306 buffer:
+/// 8 pages of 128 bytes, each byte a column of 8 rows, bit 0 at the top.)
+void mirrorBand(U8G2 &g, int top) {
+  uint8_t *buf = g.getBufferPtr();
+  for (int page = top / 8; page < 8; page++) {
+    // In the first page only swap the rows at or below 'top'.
+    uint8_t mask = (page == top / 8) ? uint8_t(0xFF << (top % 8)) : 0xFF;
+    uint8_t *row = buf + page * SCREEN_W;
+    for (int x = 0; x < SCREEN_W / 2; x++) {
+      uint8_t &l = row[x], &r = row[SCREEN_W - 1 - x];
+      uint8_t lb = l & mask, rb = r & mask;
+      l = (l & ~mask) | rb;
+      r = (r & ~mask) | lb;
+    }
+  }
+}
 } // namespace
 
 void drawTrainScene(U8G2 &g, unsigned long ms, int top) {
+  measureTrain(g);
   track(g);
   float dist = distanceAt(ms);
   float angle = dist / DRIVER_R;          // wheels roll without slipping
   int bob = (int(angle / float(M_PI)) % 2); // a gentle chuff-chuff bounce
   int x = locoXAt(ms);
   g.setClipWindow(0, top, SCREEN_W - 1, 63);
-  coach(g, x - GAP - COACH_LEN, bob, angle * DRIVER_R / 3);
   loco(g, x, bob, angle, ms);
+  // The cars follow, each bouncing out of step with the one in front.
+  float carAngle = angle * DRIVER_R / 3; // small wheels turn faster
+  int cx = x;
+  for (int i = 0; i < NUM_FLATS; i++) {
+    cx -= GAP + flatLen[i];
+    wordShown[i] = cx < SCREEN_W && cx + flatLen[i] + GAP >= 0;
+    wordX[i] = cx + FLAT_PAD;
+    wordBob[i] = (bob + i + 1) % 2;
+    if (wordShown[i])
+      flatCar(g, cx, flatLen[i], wordBob[i], carAngle);
+  }
+  cx -= GAP + CABOOSE_LEN;
+  if (cx < SCREEN_W && cx + CABOOSE_LEN + GAP >= 0)
+    caboose(g, cx, (bob + NUM_FLATS + 1) % 2, carAngle, ms);
   g.setMaxClipWindow();
   smoke(g, ms, top);
+
+  // Everything above is drawn heading right; flip it so the train runs
+  // right to left and the words read "TIBURON RAIL ROAD" in order as the
+  // cars roll in. Then write the words the right way round on their cars.
+  mirrorBand(g, top);
+  g.setFont(LOAD_FONT);
+  for (int i = 0; i < NUM_FLATS; i++) {
+    if (!wordShown[i])
+      continue;
+    int w = g.getStrWidth(WORDS[i]);
+    g.drawStr(SCREEN_W - wordX[i] - w, RAIL_Y - 9 + wordBob[i], WORDS[i]);
+  }
 }
