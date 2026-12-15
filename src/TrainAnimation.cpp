@@ -9,7 +9,7 @@ constexpr int LOCO_LEN = 42;          // cab back to cowcatcher tip
 constexpr int GAP = 4;                // coupling between cars
 constexpr int CABOOSE_LEN = 28;
 // One flat car per word, each carrying its word as the load.
-const char *const WORDS[] = {"TIBURON", "RAIL", "ROAD"};
+const char *const WORDS[] = {"TIBURON", "RAILROAD", "MUSEUM"};
 constexpr int NUM_FLATS = sizeof(WORDS) / sizeof(WORDS[0]);
 const uint8_t *const LOAD_FONT = u8g2_font_helvB08_tr;
 constexpr int FLAT_PAD = 4;           // deck overhang each side of the word
