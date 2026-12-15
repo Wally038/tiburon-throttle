@@ -8,10 +8,12 @@ uint8_t findSeesaw(uint16_t productId) {
     Wire.beginTransmission(addr);
     if (Wire.endTransmission() != 0)
       continue;
+    // Identify the board WITHOUT resetting it: a reset would wipe the setup
+    // of a board that has already been started (e.g. the NeoKey's lights).
     Adafruit_seesaw ss;
     uint16_t pid = 0;
     uint8_t y, m, d;
-    if (ss.begin(addr) && ss.getProdDatecode(&pid, &y, &m, &d) && pid == productId)
+    if (ss.begin(addr, -1, false) && ss.getProdDatecode(&pid, &y, &m, &d) && pid == productId)
       return addr;
   }
   return 0;

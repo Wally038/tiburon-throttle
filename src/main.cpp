@@ -631,11 +631,17 @@ void scanI2C() {
 // ---------------------------------------------------------------------------
 // Button LEDs
 // ---------------------------------------------------------------------------
+// Each guest key lights only while its function is active, except
+// DIRECTION, which always shows the current direction while the throttle is
+// on:
+//   DIRECTION  green = forward, amber = reverse
+//   HORN       lit while the horn sounds
+//   HEADLIGHT  lit while the headlight is on
+//   STOP       lit while pressed, then flashing until the slider is back at 0
 void updateLeds() {
   bool running = (state == AppState::Running);
   bool blink = (millis() / 400) % 2;
-  // STOP blinks while waiting for the slider to come back to zero.
-  bool waiting = lockReason != LockReason::None && slider.speed() != 0;
+  bool stopLit = running && (btnStop.isDown() || (lockReason == LockReason::Stopped && blink));
 #if BUTTONS_NEOKEY
   // Power key stays lit; it flashes quickly if the screen wasn't found.
   uint32_t power = (display.present() || (millis() / 150) % 2) ? COLOR_POWER : 0;
@@ -647,12 +653,7 @@ void updateLeds() {
   }
   if (!keypad.present())
     return;
-  if (running) {
-    keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
-    keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? COLOR_HORN_PRESSED : COLOR_HORN);
-    keypad.setColor(NEOKEY_KEY_HEADLIGHT, headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
-    keypad.setColor(NEOKEY_KEY_STOP, (waiting && !blink) ? 0 : COLOR_STOP);
-  } else if (state == AppState::Setup) {
+  if (state == AppState::Setup) {
     // Each key lit in its setup colour; a held key turns white.
     keypad.setColor(NEOKEY_KEY_DIRECTION, btnDirection.isDown() ? 0xFFFFFF : COLOR_SETUP_PAGE);
     keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? 0xFFFFFF : COLOR_SETUP_MINUS);
@@ -663,17 +664,19 @@ void updateLeds() {
     for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
       keypad.setColor(k, blink ? 0xFFFFFF : 0);
   } else {
-    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
-      keypad.setColor(k, 0);
+    keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
+    keypad.setColor(NEOKEY_KEY_HORN, (running && hornOn) ? COLOR_HORN : 0);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, (running && headlightOn) ? COLOR_HEADLIGHT_ON : 0);
+    keypad.setColor(NEOKEY_KEY_STOP, stopLit ? COLOR_STOP : 0);
   }
   keypad.show();
 #else
   // Power light stays on; it flashes quickly if the screen wasn't found.
   digitalWrite(PIN_LED_POWER, display.present() ? HIGH : ((millis() / 150) % 2));
   digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
-  digitalWrite(PIN_LED_DIRECTION, running);
-  digitalWrite(PIN_LED_HORN, running);
-  digitalWrite(PIN_LED_STOP, running && (waiting ? blink : true));
+  digitalWrite(PIN_LED_DIRECTION, state != AppState::Setup);
+  digitalWrite(PIN_LED_HORN, running && hornOn);
+  digitalWrite(PIN_LED_STOP, stopLit);
 #endif
 }
 
@@ -780,12 +783,24 @@ void setup() {
   Wire.setClock(400000);
   scanI2C();
 
+  // Find the seesaw boards before starting any of them.
+#if SLIDER_NEOSLIDER
+  uint8_t sliderAddr = findSeesaw(PID_NEOSLIDER);
+#endif
 #if BUTTONS_NEOKEY
   btnPower.begin();
   uint8_t keyAddr = findSeesaw(PID_NEOKEY_1X4);
-  if (keyAddr && keypad.begin(keyAddr, KEY_BRIGHTNESS))
+  if (keyAddr && keypad.begin(keyAddr, KEY_BRIGHTNESS)) {
     Serial.printf("NeoKey 1x4 at 0x%02X\n", keyAddr);
-  else
+    // Quick light check: each key flashes white in turn.
+    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++) {
+      keypad.setColor(k, 0xFFFFFF);
+      keypad.show();
+      delay(90);
+      keypad.setColor(k, 0);
+    }
+    keypad.show();
+  } else
     Serial.println("NeoKey 1x4 not found - check the STEMMA QT cable and that it isn't at the same address as the NeoSlider");
 #else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
@@ -800,7 +815,6 @@ void setup() {
 
   battery.begin();
 #if SLIDER_NEOSLIDER
-  uint8_t sliderAddr = findSeesaw(PID_NEOSLIDER);
   if (sliderAddr && sliderBoard.begin(sliderAddr, SLIDER_BRIGHTNESS))
     Serial.printf("NeoSlider at 0x%02X\n", sliderAddr);
   else

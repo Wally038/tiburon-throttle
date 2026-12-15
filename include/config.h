@@ -199,17 +199,16 @@
 
 // Key light brightness, 0-255. The colours below are scaled by this.
 #ifndef KEY_BRIGHTNESS
-#define KEY_BRIGHTNESS 80
+#define KEY_BRIGHTNESS 150
 #endif
 // Key colours as 0xRRGGBB.
 #define COLOR_POWER 0x00FF00          // power key while on
 #define COLOR_DIRECTION_FWD 0x00FF00  // direction key: green = forward
 #define COLOR_DIRECTION_REV 0xFF6000  //                amber = reverse
-#define COLOR_HORN 0x0060FF           // horn key (white while sounding)
-#define COLOR_HORN_PRESSED 0xFFFFFF
-#define COLOR_HEADLIGHT_ON 0xFFC000   // headlight key, bright when on...
-#define COLOR_HEADLIGHT_OFF 0x201800  // ...and dim when off
-#define COLOR_STOP 0xFF0000           // stop key (flashes while waiting for slider at 0)
+// HORN, HEADLIGHT and STOP light only while that function is active.
+#define COLOR_HORN 0x0060FF           // horn key, while the horn sounds
+#define COLOR_HEADLIGHT_ON 0xFFC000   // headlight key, while the headlight is on
+#define COLOR_STOP 0xFF0000           // stop key (flashes until the slider is back at 0)
 // Key colours in setup mode (white while held).
 #define COLOR_SETUP_PAGE 0x8000FF     // DIRECTION key = PAGE (purple)
 #define COLOR_SETUP_MINUS 0xFF2000    // HORN key = minus (orange-red)
