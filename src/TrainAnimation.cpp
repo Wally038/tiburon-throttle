@@ -48,37 +48,125 @@ int locoXAt(unsigned long ms) {
   return d - LOCO_LEN; // loco's left (cab) edge
 }
 
+// ---------------------------------------------------------------------------
+// Drawing helpers that clip at the left and right screen edges themselves.
+// U8g2 takes unsigned coordinates, so a shape that starts off the left edge
+// (a negative x) wraps round and can draw stray lines right across the
+// screen. Every shape in the train goes through these instead.
+// ---------------------------------------------------------------------------
+void cHLine(U8G2 &g, int x, int y, int w) {
+  if (x < 0) {
+    w += x;
+    x = 0;
+  }
+  if (x + w > SCREEN_W)
+    w = SCREEN_W - x;
+  if (w > 0 && y >= 0 && y < 64)
+    g.drawHLine(x, y, w);
+}
+void cVLine(U8G2 &g, int x, int y, int h) {
+  if (x >= 0 && x < SCREEN_W && h > 0)
+    g.drawVLine(x, y, h);
+}
+void cPixel(U8G2 &g, int x, int y) {
+  if (x >= 0 && x < SCREEN_W && y >= 0 && y < 64)
+    g.drawPixel(x, y);
+}
+void cBox(U8G2 &g, int x, int y, int w, int h) {
+  for (int i = 0; i < h; i++)
+    cHLine(g, x, y + i, w);
+}
+void cFrame(U8G2 &g, int x, int y, int w, int h) {
+  cHLine(g, x, y, w);
+  cHLine(g, x, y + h - 1, w);
+  cVLine(g, x, y, h);
+  cVLine(g, x + w - 1, y, h);
+}
+void cLine(U8G2 &g, int x0, int y0, int x1, int y1) {
+  // Bresenham, one pixel at a time.
+  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+  int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  int err = dx + dy;
+  for (;;) {
+    cPixel(g, x0, y0);
+    if (x0 == x1 && y0 == y1)
+      break;
+    int e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x0 += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y0 += sy;
+    }
+  }
+}
+/// Half-width of a circle of radius r at row dy from its centre.
+int circleSpan(int r, int dy) { return int(sqrtf(float(r * r - dy * dy)) + 0.5f); }
+void cDisc(U8G2 &g, int cx, int cy, int r, bool upperHalfOnly = false) {
+  for (int dy = -r; dy <= (upperHalfOnly ? 0 : r); dy++) {
+    int dx = circleSpan(r, dy);
+    cHLine(g, cx - dx, cy + dy, 2 * dx + 1);
+  }
+}
+void cCircle(U8G2 &g, int cx, int cy, int r) {
+  // Midpoint circle.
+  int x = r, y = 0, err = 1 - r;
+  while (x >= y) {
+    for (int sx : {-1, 1})
+      for (int sy : {-1, 1}) {
+        cPixel(g, cx + sx * x, cy + sy * y);
+        cPixel(g, cx + sx * y, cy + sy * x);
+      }
+    y++;
+    if (err < 0) {
+      err += 2 * y + 1;
+    } else {
+      x--;
+      err += 2 * (y - x) + 1;
+    }
+  }
+}
+void cRBox(U8G2 &g, int x, int y, int w, int h, int r) {
+  for (int i = 0; i < h; i++) {
+    int fromEdge = i < r ? i : (i >= h - r ? h - 1 - i : r);
+    int inset = fromEdge < r ? r - circleSpan(r, r - fromEdge) : 0;
+    cHLine(g, x + inset, y + i, w - 2 * inset);
+  }
+}
+
 void wheel(U8G2 &g, int cx, int cy, int r, float angle) {
   // Clear behind the wheel so it reads as a wheel in front of the body.
   g.setDrawColor(0);
-  g.drawDisc(cx, cy, r);
+  cDisc(g, cx, cy, r);
   g.setDrawColor(1);
-  g.drawCircle(cx, cy, r);
+  cCircle(g, cx, cy, r);
   if (r >= 4) {
     // Two spokes that turn as the train moves.
     for (int s = 0; s < 2; s++) {
       float a = angle + s * float(M_PI) / 2;
       int dx = lroundf(cosf(a) * (r - 1)), dy = lroundf(sinf(a) * (r - 1));
-      g.drawLine(cx - dx, cy - dy, cx + dx, cy + dy);
+      cLine(g, cx - dx, cy - dy, cx + dx, cy + dy);
     }
   } else {
-    g.drawPixel(cx, cy);
+    cPixel(g, cx, cy);
   }
 }
 
 void track(U8G2 &g) {
-  g.drawHLine(0, RAIL_Y, SCREEN_W);
+  cHLine(g, 0, RAIL_Y, SCREEN_W);
   for (int x = 2; x < SCREEN_W; x += 8)
-    g.drawBox(x, RAIL_Y + 2, 4, 2); // sleepers
+    cBox(g, x, RAIL_Y + 2, 4, 2); // sleepers
 }
 
 /// A flat car carrying a word in big letters. x is its left end.
 void flatCar(U8G2 &g, int x, int len, int bob, float angle) {
   const int deck = RAIL_Y - 8 + bob;
-  g.drawBox(x, deck, len, 2);                    // deck
-  g.drawHLine(x + 3, deck + 2, len - 6);         // underframe
+  cBox(g, x, deck, len, 2);                    // deck
+  cHLine(g, x + 3, deck + 2, len - 6);         // underframe
   // The word itself is drawn later, after mirroring (see drawTrainScene).
-  g.drawHLine(x + len, RAIL_Y - 6, GAP);         // coupling to the car ahead
+  cHLine(g, x + len, RAIL_Y - 6, GAP);         // coupling to the car ahead
   wheel(g, x + 5, RAIL_Y - 3, 3, angle);
   wheel(g, x + len - 6, RAIL_Y - 3, 3, angle);
 }
@@ -88,23 +176,23 @@ void flatCar(U8G2 &g, int x, int len, int bob, float angle) {
 void caboose(U8G2 &g, int x, int bob, float angle, unsigned long ms) {
   const int floorY = RAIL_Y - 7 + bob;
   const int top = floorY - 11;
-  g.drawBox(x, floorY, CABOOSE_LEN, 2);               // floor and platforms
-  g.drawRBox(x + 3, top - 2, CABOOSE_LEN - 6, 3, 1);  // roof
-  g.drawFrame(x + 4, top, CABOOSE_LEN - 8, 11);       // body
-  g.drawBox(x + 11, top - 6, 7, 4);                   // cupola
-  g.drawBox(x + 10, top - 7, 9, 1);                   // cupola roof
+  cBox(g, x, floorY, CABOOSE_LEN, 2);               // floor and platforms
+  cRBox(g, x + 3, top - 2, CABOOSE_LEN - 6, 3, 1);  // roof
+  cFrame(g, x + 4, top, CABOOSE_LEN - 8, 11);       // body
+  cBox(g, x + 11, top - 6, 7, 4);                   // cupola
+  cBox(g, x + 10, top - 7, 9, 1);                   // cupola roof
   g.setDrawColor(0);
-  g.drawBox(x + 13, top - 5, 3, 2);                   // cupola window
+  cBox(g, x + 13, top - 5, 3, 2);                   // cupola window
   g.setDrawColor(1);
-  g.drawBox(x + 7, top + 3, 4, 4);                    // windows
-  g.drawBox(x + 17, top + 3, 4, 4);
+  cBox(g, x + 7, top + 3, 4, 4);                    // windows
+  cBox(g, x + 17, top + 3, 4, 4);
   for (int side : {x, x + CABOOSE_LEN - 1}) {         // platform railings
-    g.drawVLine(side, floorY - 5, 5);
-    g.drawHLine(side < x + 2 ? side : side - 2, floorY - 5, 3);
+    cVLine(g, side, floorY - 5, 5);
+    cHLine(g, side < x + 2 ? side : side - 2, floorY - 5, 3);
   }
   if ((ms / 500) % 2)                                 // blinking marker lamp
-    g.drawBox(x - 2, top + 1, 2, 2);
-  g.drawHLine(x + CABOOSE_LEN, RAIL_Y - 6, GAP);      // coupling
+    cBox(g, x - 2, top + 1, 2, 2);
+  cHLine(g, x + CABOOSE_LEN, RAIL_Y - 6, GAP);      // coupling
   wheel(g, x + 6, RAIL_Y - 3, 3, angle);
   wheel(g, x + CABOOSE_LEN - 7, RAIL_Y - 3, 3, angle);
 }
@@ -114,27 +202,27 @@ void loco(U8G2 &g, int x, int bob, float angle, unsigned long ms) {
   const int base = RAIL_Y - 12 + bob;
 
   // Cab, with a window and an overhanging roof.
-  g.drawBox(x - 1, base - 14, 15, 2);
-  g.drawBox(x, base - 12, 12, 12);
+  cBox(g, x - 1, base - 14, 15, 2);
+  cBox(g, x, base - 12, 12, 12);
   g.setDrawColor(0);
-  g.drawBox(x + 3, base - 10, 6, 5);
+  cBox(g, x + 3, base - 10, 6, 5);
   g.setDrawColor(1);
 
   // Boiler with a dome, a chimney with a flared cap, and a headlamp.
-  g.drawRBox(x + 12, base - 9, 25, 9, 3);
-  g.drawDisc(x + 20, base - 9, 3, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
-  g.drawBox(x + 30, base - 14, 4, 5);
-  g.drawBox(x + 29, base - 16, 6, 2);
-  g.drawBox(x + 37, base - 8, 2, 3);
+  cRBox(g, x + 12, base - 9, 25, 9, 3);
+  cDisc(g, x + 20, base - 9, 3, true);
+  cBox(g, x + 30, base - 14, 4, 5);
+  cBox(g, x + 29, base - 16, 6, 2);
+  cBox(g, x + 37, base - 8, 2, 3);
   // The lamp twinkles with a little beam.
   if ((ms / 400) % 3)
     for (int i = 0; i < 3; i++)
-      g.drawPixel(x + 41 + i * 2, base - 7);
+      cPixel(g, x + 41 + i * 2, base - 7);
 
   // Footplate and cowcatcher.
-  g.drawHLine(x, base, 38);
-  g.drawLine(x + 37, base, x + 41, RAIL_Y - 1);
-  g.drawLine(x + 36, base, x + 38, RAIL_Y - 1);
+  cHLine(g, x, base, 38);
+  cLine(g, x + 37, base, x + 41, RAIL_Y - 1);
+  cLine(g, x + 36, base, x + 38, RAIL_Y - 1);
 
   // Wheels stay on the rail (no bob): a small one under the cab, two big
   // drivers joined by a coupling rod, and a little one at the front.
@@ -143,7 +231,7 @@ void loco(U8G2 &g, int x, int bob, float angle, unsigned long ms) {
   wheel(g, d1, dy, DRIVER_R, angle);
   wheel(g, d2, dy, DRIVER_R, angle);
   int px = lroundf(cosf(angle) * 3), py = lroundf(sinf(angle) * 3);
-  g.drawLine(d1 + px, dy + py, d2 + px, dy + py);
+  cLine(g, d1 + px, dy + py, d2 + px, dy + py);
   wheel(g, x + 36, RAIL_Y - 3, 2, 0);
 }
 
@@ -168,9 +256,9 @@ void smoke(U8G2 &g, unsigned long ms, int top) {
     int cy = RAIL_Y - 30 - int(f * 2);
     int r = 1 + int(f * 2.9f);
     if (f < 0.55f)
-      g.drawDisc(cx, cy, r); // fresh, solid puff
+      cDisc(g, cx, cy, r); // fresh, solid puff
     else
-      g.drawCircle(cx, cy, r); // thinning out
+      cCircle(g, cx, cy, r); // thinning out
   }
   g.setMaxClipWindow();
 }

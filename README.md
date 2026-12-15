@@ -96,10 +96,10 @@ found", and the serial monitor lists what it found.
 
 **Guest keys:** the NeoKey 1x4 needs no wiring beyond its STEMMA QT cable.
 Keys from left to right are DIRECTION, HORN, HEADLIGHT, STOP; change the
-order with `NEOKEY_KEY_DIRECTION` etc. in `myConfig.h`. The keys light up
-when their function is active: HORN blue while the horn sounds, HEADLIGHT
-yellow while the headlight is on, STOP red while pressed and then flashing
-until the slider is back at 0. DIRECTION is always lit while the throttle is
+order with `NEOKEY_KEY_DIRECTION` etc. in `myConfig.h`. While driving,
+HORN is red, turning green while the horn sounds; HEADLIGHT is red while
+the headlight is off and yellow while it's on; STOP lights red while pressed
+and then flashes until the slider is back at 0. DIRECTION is always lit while the throttle is
 on: green for forward, amber for reverse. At power-on each key flashes white
 in turn as a quick check that the lights work. Colours and brightness are set in `config.h` (`COLOR_...`,
 `KEY_BRIGHTNESS`). If the board isn't found, the guest screen shows "Button

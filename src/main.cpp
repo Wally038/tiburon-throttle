@@ -631,12 +631,10 @@ void scanI2C() {
 // ---------------------------------------------------------------------------
 // Button LEDs
 // ---------------------------------------------------------------------------
-// Each guest key lights only while its function is active, except
-// DIRECTION, which always shows the current direction while the throttle is
-// on:
+// Guest key lights while driving:
 //   DIRECTION  green = forward, amber = reverse
-//   HORN       lit while the horn sounds
-//   HEADLIGHT  lit while the headlight is on
+//   HORN       red while silent, green while the horn sounds
+//   HEADLIGHT  red while off, yellow while on
 //   STOP       lit while pressed, then flashing until the slider is back at 0
 void updateLeds() {
   bool running = (state == AppState::Running);
@@ -665,8 +663,8 @@ void updateLeds() {
       keypad.setColor(k, blink ? 0xFFFFFF : 0);
   } else {
     keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
-    keypad.setColor(NEOKEY_KEY_HORN, (running && hornOn) ? COLOR_HORN : 0);
-    keypad.setColor(NEOKEY_KEY_HEADLIGHT, (running && headlightOn) ? COLOR_HEADLIGHT_ON : 0);
+    keypad.setColor(NEOKEY_KEY_HORN, !running ? 0 : hornOn ? COLOR_HORN_ON : COLOR_HORN_OFF);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, !running ? 0 : headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
     keypad.setColor(NEOKEY_KEY_STOP, stopLit ? COLOR_STOP : 0);
   }
   keypad.show();

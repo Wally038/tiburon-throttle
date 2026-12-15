@@ -205,9 +205,12 @@
 #define COLOR_POWER 0x00FF00          // power key while on
 #define COLOR_DIRECTION_FWD 0x00FF00  // direction key: green = forward
 #define COLOR_DIRECTION_REV 0xFF6000  //                amber = reverse
-// HORN, HEADLIGHT and STOP light only while that function is active.
-#define COLOR_HORN 0x0060FF           // horn key, while the horn sounds
-#define COLOR_HEADLIGHT_ON 0xFFC000   // headlight key, while the headlight is on
+// HORN and HEADLIGHT show red when off, and their own colour when active.
+// STOP lights only while that function is active.
+#define COLOR_HORN_OFF 0xFF0000       // horn key: red while silent...
+#define COLOR_HORN_ON 0x00FF00        // ...green while the horn sounds
+#define COLOR_HEADLIGHT_OFF 0xFF0000  // headlight key: red while off...
+#define COLOR_HEADLIGHT_ON 0xFFC000   // ...yellow while the headlight is on
 #define COLOR_STOP 0xFF0000           // stop key (flashes until the slider is back at 0)
 // Key colours in setup mode (white while held).
 #define COLOR_SETUP_PAGE 0x8000FF     // DIRECTION key = PAGE (purple)
