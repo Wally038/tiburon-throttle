@@ -219,7 +219,7 @@ void drawTrainScene(U8G2 &g, unsigned long ms, int top) {
   smoke(g, ms, top);
 
   // Everything above is drawn heading right; flip it so the train runs
-  // right to left and the words read "TIBURON RAIL ROAD" in order as the
+  // right to left and the words read "TIBURON RAILROAD MUSEUM" in order as the
   // cars roll in. Then write the words the right way round on their cars.
   mirrorBand(g, top);
   g.setFont(LOAD_FONT);

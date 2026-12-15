@@ -191,7 +191,7 @@ from setup mode (below), so the address isn't built into the firmware.
 1. Press the **green power key**. It lights up and the screen shows
    "Joining WiFi..." and then "Finding trains...". While it waits, a little
    steam train chuffs across the bottom of the screen with flat cars spelling
-   out "TIBURON RAIL ROAD" and a caboose on the end.
+   out "TIBURON RAILROAD MUSEUM" and a caboose on the end.
 2. When the cab screen appears, slide the speed control to **0**. The train
    won't move until you do.
 3. Push the slider up to go faster.
