@@ -99,8 +99,9 @@ Keys from left to right are DIRECTION, HORN, HEADLIGHT, STOP; change the
 order with `NEOKEY_KEY_DIRECTION` etc. in `myConfig.h`. While driving,
 HORN is red, turning green while the horn sounds; HEADLIGHT is red while
 the headlight is off and yellow while it's on; STOP lights red while pressed
-and then flashes until the slider is back at 0. DIRECTION is always lit while the throttle is
-on: green for forward, amber for reverse. At power-on each key flashes white
+and then flashes until the slider is back at 0. DIRECTION is always lit while driving: green
+for forward, amber for reverse. While the throttle is still finding WiFi
+and the loco, only the power key is lit. At power-on each key flashes white
 in turn as a quick check that the lights work. Colours and brightness are set in `config.h` (`COLOR_...`,
 `KEY_BRIGHTNESS`). If the board isn't found, the guest screen shows "Button
 board not found".
