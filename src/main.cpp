@@ -324,10 +324,10 @@ void drawConnecting() {
   char line2[40];
   if (WiFi.status() != WL_CONNECTED) {
     snprintf(line2, sizeof line2, "%s", WIFI_SSID);
-    display.showConnecting(locoAddress, "Joining WiFi...", line2, battery.percent(), battery.charging());
+    display.showConnecting(locoAddress, "Joining WiFi...", line2, battery.percent(), battery.charging(), millis());
   } else {
     snprintf(line2, sizeof line2, "%s:%d", COMMANDSTATION_IP, COMMANDSTATION_PORT);
-    display.showConnecting(locoAddress, "Finding trains...", line2, battery.percent(), battery.charging());
+    display.showConnecting(locoAddress, "Finding trains...", line2, battery.percent(), battery.charging(), millis());
   }
 }
 
@@ -904,7 +904,9 @@ void loop() {
   updateSliderLights();
 #endif
 
-  if (millis() - lastDraw >= 100) {
+  // Redraw 10 times a second, or 25 while the train animation is playing.
+  unsigned long drawEvery = (state == AppState::Connecting) ? 40 : 100;
+  if (millis() - lastDraw >= drawEvery) {
     lastDraw = millis();
     switch (state) {
     case AppState::Connecting:

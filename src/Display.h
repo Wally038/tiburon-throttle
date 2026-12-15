@@ -43,7 +43,10 @@ public:
   bool present() const { return _present; }
 
   void showSplash(const char *version);
-  void showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging);
+  /// "Joining WiFi..." / "Finding trains..." screen with a train animation;
+  /// animMs drives the animation (pass millis()).
+  void showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging,
+                      unsigned long animMs);
   void showThrottle(const ThrottleView &v);
   void showSetup(const SetupView &v);
   void showMessage(const char *title, const char *line);

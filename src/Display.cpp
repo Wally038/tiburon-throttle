@@ -1,6 +1,8 @@
 #include "Display.h"
 #include <Wire.h>
 
+#include "TrainAnimation.h"
+
 namespace {
 bool i2cDevicePresent(uint8_t addr) {
   Wire.beginTransmission(addr);
@@ -84,19 +86,23 @@ void Display::showSplash(const char *version) {
   _u8g2.sendBuffer();
 }
 
-void Display::showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging) {
+void Display::showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging,
+                             unsigned long animMs) {
   if (!_present)
     return;
   _u8g2.clearBuffer();
   char cab[16];
   snprintf(cab, sizeof cab, "CAB %d", address);
   _drawStatusBar(cab, batteryPercent, charging);
-  _u8g2.setFont(FONT_MEDIUM);
+  // What it's waiting for, then the network / command station in small type,
+  // and a little train chuffing along underneath while it waits.
+  _u8g2.setFont(FONT_LABEL);
   if (line1)
-    _u8g2.drawStr(0, 34, line1);
-  _u8g2.setFont(FONT_SMALL);
+    _u8g2.drawStr(0, 17, line1);
+  _u8g2.setFont(FONT_TINY);
   if (line2)
-    _u8g2.drawStr(0, 52, line2);
+    _u8g2.drawStr(0, 24, line2);
+  drawTrainScene(_u8g2, animMs, 25);
   _u8g2.sendBuffer();
 }
 
