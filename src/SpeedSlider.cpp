@@ -6,13 +6,12 @@ constexpr float FILTER_ALPHA = 0.2f; // exponential moving average weight
 constexpr float HYSTERESIS = 0.6f;   // in speed steps
 } // namespace
 
-SpeedSlider::SpeedSlider(uint8_t pin, int rawMin, int rawMax, bool invert, int maxSpeed)
-    : _pin(pin), _rawMin(rawMin), _rawMax(rawMax), _invert(invert), _maxSpeed(maxSpeed) {}
+SpeedSlider::SpeedSlider(Reader read, int rawMin, int rawMax, bool invert, int maxSpeed)
+    : _read(read), _rawMin(rawMin), _rawMax(rawMax), _invert(invert), _maxSpeed(maxSpeed) {}
 
 void SpeedSlider::begin() {
-  analogReadResolution(12);
-  analogSetPinAttenuation(_pin, ADC_11db); // full 0-3.3V range
-  _filtered = analogRead(_pin);
+  int r = _read();
+  _filtered = r >= 0 ? r : _rawMin;
   _speed = _rawToSpeed(_filtered);
 }
 
@@ -23,7 +22,10 @@ void SpeedSlider::update() {
     return;
   _lastSample = now;
 
-  _filtered += FILTER_ALPHA * (analogRead(_pin) - _filtered);
+  int r = _read();
+  if (r < 0)
+    return; // missed reading (e.g. I2C glitch): keep the last speed
+  _filtered += FILTER_ALPHA * (r - _filtered);
 
   // Continuous (fractional) position in speed steps.
   float span = float(_rawMax - _rawMin);

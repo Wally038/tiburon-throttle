@@ -15,7 +15,7 @@ struct ThrottleView {
   bool messageInverted = false;  // draw the notice white-on-black for emphasis
 };
 
-/// Staff setup mode. The wheel switches pages; Up/Down change the value.
+/// Staff setup mode, driven by the four guest keys (PAGE, -, +, NEXT).
 struct SetupView {
   enum Page { Address = 0, Label, MaxSpeed, Momentum, Info, PageCount };
   int page = Address;
@@ -27,6 +27,9 @@ struct SetupView {
   int labelCursor = 0;  // position being edited
   int maxSpeedPercent = 100;
   int momentumMs = 0;
+  // 0 normally; 1..100 while NEXT (save) or PAGE (cancel) is being held.
+  int holdPercent = 0;
+  bool holdIsSave = true;
   // Info page (read-only)
   const char *ipText = nullptr;
   float batteryVolts = 0;
@@ -40,7 +43,10 @@ public:
   bool present() const { return _present; }
 
   void showSplash(const char *version);
-  void showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging);
+  /// "Joining WiFi..." / "Finding trains..." screen with a train animation;
+  /// animMs drives the animation (pass millis()).
+  void showConnecting(int address, const char *line1, const char *line2, int batteryPercent, bool charging,
+                      unsigned long animMs);
   void showThrottle(const ThrottleView &v);
   void showSetup(const SetupView &v);
   void showMessage(const char *title, const char *line);

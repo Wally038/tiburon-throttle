@@ -1,12 +1,16 @@
 #pragma once
 #include <Arduino.h>
 
-/// Reads the slide potentiometer and turns it into a steady DCC speed step
+/// Turns slide potentiometer readings into a steady DCC speed step
 /// (0..maxSpeed). Uses a moving average plus hysteresis so the speed doesn't
-/// flicker between neighbouring steps.
+/// flicker between neighbouring steps. The reading comes from a function, so
+/// the same code serves a NeoSlider over I2C or a pot on an analog pin.
 class SpeedSlider {
 public:
-  SpeedSlider(uint8_t pin, int rawMin, int rawMax, bool invert, int maxSpeed);
+  /// Returns the raw reading, or a negative number if it couldn't be read.
+  using Reader = int (*)();
+
+  SpeedSlider(Reader read, int rawMin, int rawMax, bool invert, int maxSpeed);
 
   void begin();
   void update();
@@ -14,7 +18,7 @@ public:
   /// Current speed step, 0..maxSpeed.
   int speed() const { return _speed; }
 
-  /// Smoothed raw ADC reading (0-4095), for diagnostics and calibration.
+  /// Smoothed raw reading, for diagnostics and calibration.
   int raw() const { return int(_filtered); }
 
   /// True when the speed step changed in the last update().
@@ -23,7 +27,7 @@ public:
 private:
   int _rawToSpeed(float raw) const;
 
-  uint8_t _pin;
+  Reader _read;
   int _rawMin;
   int _rawMax;
   bool _invert;

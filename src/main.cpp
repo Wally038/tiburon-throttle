@@ -1,8 +1,12 @@
 // Tiburon Railroad Museum - DCC-EX single-locomotive throttle
 //
-// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), ANO wheel on
-// I2C (#6310, staff-only, under a cover), slide pot (#4219) for speed, and
-// illuminated push buttons for power, direction, horn, headlight and stop.
+// Hardware: Adafruit ESP32-S3 Feather (#5477), 1.3" OLED (#938), NeoSlider
+// (#5295) for speed, with four NeoPixels that light up with it, and buttons for power, direction, horn, headlight and
+// stop. Staff settings are reached with a key combination at power-on and
+// edited with the same four guest keys.
+// With BUTTONS_NEOKEY (the default on this branch) the four guest buttons are
+// MX key switches on a NeoKey 1x4 QT (#4980) and the power key is a NeoKey
+// socket breakout (#4978) wired straight to the Feather.
 //
 // See README.md for wiring and operation.
 
@@ -18,23 +22,45 @@
 #include "Battery.h"
 #include "Button.h"
 #include "Display.h"
-#include "NavWheel.h"
+#include "SeesawBoards.h"
 #include "SpeedSlider.h"
 #include "config.h"
+
+#if BUTTONS_NEOKEY
+#include "NeoKeyPad.h"
+#include <Adafruit_NeoPixel.h>
+#endif
 
 // ---------------------------------------------------------------------------
 // Hardware objects
 // ---------------------------------------------------------------------------
 Display display;
 Battery battery;
-NavWheel wheel;
-SpeedSlider slider(PIN_SPEED_SLIDER, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
+#if SLIDER_NEOSLIDER
+NeoSliderBoard sliderBoard;
+int readSliderRaw() { return sliderBoard.readRaw(); }
+#else
+int readSliderRaw() { return analogRead(PIN_SPEED_SLIDER); }
+#endif
+SpeedSlider slider(readSliderRaw, SLIDER_RAW_MIN, SLIDER_RAW_MAX, SLIDER_INVERT, MAX_DCC_SPEED);
 
 Button btnPower(PIN_BTN_POWER);
+#if BUTTONS_NEOKEY
+// The guest keys live on the NeoKey board; these Button objects only do the
+// debouncing and edge detection, fed from keypad.isDown() every loop.
+constexpr uint8_t NO_PIN = 255;
+Button btnDirection(NO_PIN);
+Button btnHorn(NO_PIN);
+Button btnStop(NO_PIN);
+Button btnHeadlight(NO_PIN);
+NeoKeyPad keypad;
+Adafruit_NeoPixel powerPixel(1, PIN_POWER_PIXEL_DATA, NEO_GRB + NEO_KHZ800);
+#else
 Button btnDirection(PIN_BTN_DIRECTION);
 Button btnHorn(PIN_BTN_HORN);
 Button btnStop(PIN_BTN_STOP);
 Button btnHeadlight(PIN_BTN_HEADLIGHT);
+#endif
 
 WiFiClient client;
 DCCEXProtocol dccex;
@@ -75,9 +101,9 @@ unsigned long noticeUntil = 0;
 // Setup-mode editing state
 SetupView edit;
 constexpr int EDIT_DIGITS = 5;
-bool setupSelectArmed = false; // wait for the entering press to be released
+bool setupKeysArmed = false; // wait for the keys that opened setup to be released
 unsigned long setupLastInput = 0;
-bool setupHoldConsumed = false;
+bool setupComboPossible = true; // the setup combination only works just after power-on
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -192,8 +218,20 @@ int powerOf10(int n) {
   delay(1500); // let people read the message
   display.powerOff();
 
+#if SLIDER_NEOSLIDER
+  sliderBoard.allOff();
+#endif
+#if BUTTONS_NEOKEY
+  keypad.allOff();
+  powerPixel.clear();
+  powerPixel.show();
+  delay(2);
+  digitalWrite(PIN_POWER_PIXEL_VCC, LOW); // the pixel draws ~1 mA even when dark
+  pinMode(PIN_POWER_PIXEL_DATA, INPUT);   // don't back-power it through the data pin
+#else
   for (uint8_t pin : {PIN_LED_POWER, PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP})
     digitalWrite(pin, LOW);
+#endif
 
   // Don't go to sleep while the power button is still held, or it would
   // wake straight back up.
@@ -286,10 +324,10 @@ void drawConnecting() {
   char line2[40];
   if (WiFi.status() != WL_CONNECTED) {
     snprintf(line2, sizeof line2, "%s", WIFI_SSID);
-    display.showConnecting(locoAddress, "Joining WiFi...", line2, battery.percent(), battery.charging());
+    display.showConnecting(locoAddress, "Joining WiFi...", line2, battery.percent(), battery.charging(), millis());
   } else {
     snprintf(line2, sizeof line2, "%s:%d", COMMANDSTATION_IP, COMMANDSTATION_PORT);
-    display.showConnecting(locoAddress, "Finding trains...", line2, battery.percent(), battery.charging());
+    display.showConnecting(locoAddress, "Finding trains...", line2, battery.percent(), battery.charging(), millis());
   }
 }
 
@@ -374,6 +412,16 @@ void drawRunning() {
   } else if (lockReason != LockReason::None && slider.speed() != 0) {
     v.message = (lockReason == LockReason::Stopped) ? "STOPPED: slide to 0" : "Slide speed to 0";
     v.messageInverted = true;
+#if SLIDER_NEOSLIDER
+  } else if (!sliderBoard.present()) {
+    v.message = "Speed slider not found";
+    v.messageInverted = true;
+#endif
+#if BUTTONS_NEOKEY
+  } else if (!keypad.present()) {
+    v.message = "Button board not found";
+    v.messageInverted = true;
+#endif
   } else if (lowBattery && (millis() / 2000) % 2) {
     v.message = "BATTERY LOW";
     v.messageInverted = true;
@@ -382,13 +430,19 @@ void drawRunning() {
 }
 
 // ---------------------------------------------------------------------------
-// Setup mode (staff only, covered ANO wheel)
-//   Turn the wheel     - switch page: address / max speed / momentum / info
-//   Up / Down          - change the value (hold to repeat)
-//   Left / Right       - choose which address digit Up/Down changes
-//   Centre             - save everything and leave setup
-//   60 s with no input - leave setup without saving
+// Setup mode (staff only)
+// Open it by holding DIRECTION + STOP while switching on (see loop()). The
+// four guest keys then become, left to right:
+//   DIRECTION  PAGE  - next page (hold 2 s: leave WITHOUT saving)
+//   HORN       -     - decrease the value (hold to repeat)
+//   HEADLIGHT  +     - increase the value (hold to repeat)
+//   STOP       NEXT  - next digit / letter (hold 2 s: save and leave)
+// 60 s with no input leaves setup without saving.
 // ---------------------------------------------------------------------------
+bool anyGuestKeyDown() {
+  return btnDirection.isDown() || btnHorn.isDown() || btnHeadlight.isDown() || btnStop.isDown();
+}
+
 void enterSetup() {
   stateBeforeSetup = state;
   if (state == AppState::Running && sentSpeed != 0) {
@@ -406,7 +460,7 @@ void enterSetup() {
   edit.labelLength = LABEL_MAX_LEN;
   snprintf(edit.label, sizeof edit.label, "%-*s", LABEL_MAX_LEN, locoLabel);
   edit.labelCursor = 0;
-  setupSelectArmed = false;
+  setupKeysArmed = false;
   setupLastInput = millis();
   state = AppState::Setup;
 }
@@ -448,52 +502,61 @@ void handleSetup() {
   if (isConnected())
     dccex.check();
 
-  if (wheel.activity())
+  if (anyGuestKeyDown())
     setupLastInput = millis();
   if (millis() - setupLastInput > SETUP_TIMEOUT_MS) {
     leaveSetup(false);
     return;
   }
 
-  // Ignore the Select press that opened setup until it's released.
-  if (!setupSelectArmed) {
-    if (!wheel.isDown(NavWheel::Select))
-      setupSelectArmed = true;
+  // Ignore the keys that opened setup until they're all released.
+  if (!setupKeysArmed) {
+    if (!anyGuestKeyDown())
+      setupKeysArmed = true;
     return;
   }
 
-  // Wheel: change page (wraps around).
-  int turned = wheel.turned();
-  if (turned) {
-    int n = SetupView::PageCount;
-    edit.page = ((edit.page + turned) % n + n) % n;
+  Button &keyPage = btnDirection;
+  Button &keyMinus = btnHorn;
+  Button &keyPlus = btnHeadlight;
+  Button &keyNext = btnStop;
+
+  if (keyNext.heldOnce(SETUP_SAVE_HOLD_MS)) {
+    leaveSetup(true);
+    return;
+  }
+  if (keyPage.heldOnce(SETUP_SAVE_HOLD_MS)) {
+    leaveSetup(false);
+    return;
   }
 
-  // Up/Down: change the value on this page.
+  // PAGE: next page (wraps around). Acts on release, so a long hold
+  // (cancel) doesn't also turn the page.
+  if (keyPage.tapped())
+    edit.page = (edit.page + 1) % SetupView::PageCount;
+
   int delta = 0;
-  if (wheel.repeated(NavWheel::Up))
+  if (keyPlus.repeated())
     delta++;
-  if (wheel.repeated(NavWheel::Down))
+  if (keyMinus.repeated())
     delta--;
+  bool next = keyNext.tapped();
 
   switch (edit.page) {
   case SetupView::Address:
     if (delta) {
-      long next = long(edit.address) + long(delta) * powerOf10(edit.cursorDigit);
-      edit.address = constrain(next, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
+      long v = long(edit.address) + long(delta) * powerOf10(edit.cursorDigit);
+      edit.address = constrain(v, (long)MIN_LOCO_ADDRESS, (long)MAX_LOCO_ADDRESS);
     }
-    if (wheel.pressed(NavWheel::Left) && edit.cursorDigit < EDIT_DIGITS - 1)
-      edit.cursorDigit++;
-    if (wheel.pressed(NavWheel::Right) && edit.cursorDigit > 0)
-      edit.cursorDigit--;
+    // NEXT walks the cursor from the ones digit leftwards, then wraps.
+    if (next)
+      edit.cursorDigit = (edit.cursorDigit + 1) % EDIT_DIGITS;
     break;
   case SetupView::Label:
     if (delta)
       stepLabelChar(edit.label, edit.labelCursor, delta);
-    if (wheel.pressed(NavWheel::Left) && edit.labelCursor > 0)
-      edit.labelCursor--;
-    if (wheel.pressed(NavWheel::Right) && edit.labelCursor < edit.labelLength - 1)
-      edit.labelCursor++;
+    if (next)
+      edit.labelCursor = (edit.labelCursor + 1) % edit.labelLength;
     break;
   case SetupView::MaxSpeed:
     edit.maxSpeedPercent =
@@ -505,9 +568,6 @@ void handleSetup() {
   default:
     break; // Info page is read-only
   }
-
-  if (wheel.pressed(NavWheel::Select))
-    leaveSetup(true);
 }
 
 void drawSetup() {
@@ -519,6 +579,15 @@ void drawSetup() {
   edit.batteryVolts = battery.voltage();
   edit.sliderRaw = slider.raw();
   edit.version = FIRMWARE_VERSION;
+  // Hold progress, shown once a hold is clearly more than a tap.
+  edit.holdPercent = 0;
+  for (bool save : {true, false}) {
+    unsigned long held = (save ? btnStop : btnDirection).heldFor();
+    if (setupKeysArmed && held > 300) {
+      edit.holdPercent = constrain(int(held * 100 / SETUP_SAVE_HOLD_MS), 1, 100);
+      edit.holdIsSave = save;
+    }
+  }
   display.showSetup(edit);
 }
 
@@ -539,8 +608,11 @@ void scanI2C() {
     case OLED_ADDRESS_SECONDARY:
       name = "OLED display";
       break;
-    case ANO_ADDRESS:
-      name = "ANO encoder wheel";
+    case 0x30:
+    case 0x31:
+    case 0x32:
+    case 0x33:
+      name = "seesaw board (NeoKey 1x4 or NeoSlider)";
       break;
     case 0x36:
       name = "MAX17048 battery monitor (on the Feather)";
@@ -559,30 +631,136 @@ void scanI2C() {
 // ---------------------------------------------------------------------------
 // Button LEDs
 // ---------------------------------------------------------------------------
+// Guest key lights while driving:
+//   DIRECTION  green = forward, amber = reverse
+//   HORN       red while silent, green while the horn sounds
+//   HEADLIGHT  red while off, yellow while on
+//   STOP       lit while pressed, then flashing until the slider is back at 0
 void updateLeds() {
   bool running = (state == AppState::Running);
   bool blink = (millis() / 400) % 2;
+  bool stopLit = running && (btnStop.isDown() || (lockReason == LockReason::Stopped && blink));
+#if BUTTONS_NEOKEY
+  // Power key stays lit; it flashes quickly if the screen wasn't found.
+  uint32_t power = (display.present() || (millis() / 150) % 2) ? COLOR_POWER : 0;
+  static uint32_t powerShown = 0xFFFFFFFF;
+  if (power != powerShown) {
+    powerShown = power;
+    powerPixel.setPixelColor(0, power);
+    powerPixel.show();
+  }
+  if (!keypad.present())
+    return;
+  if (state == AppState::Setup) {
+    // Each key lit in its setup colour; a held key turns white.
+    keypad.setColor(NEOKEY_KEY_DIRECTION, btnDirection.isDown() ? 0xFFFFFF : COLOR_SETUP_PAGE);
+    keypad.setColor(NEOKEY_KEY_HORN, btnHorn.isDown() ? 0xFFFFFF : COLOR_SETUP_MINUS);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, btnHeadlight.isDown() ? 0xFFFFFF : COLOR_SETUP_PLUS);
+    keypad.setColor(NEOKEY_KEY_STOP, btnStop.isDown() ? 0xFFFFFF : COLOR_SETUP_NEXT);
+  } else if (setupComboPossible && btnDirection.isDown() && btnStop.isDown()) {
+    // Setup combination being held at power-on: show that it's been seen.
+    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
+      keypad.setColor(k, blink ? 0xFFFFFF : 0);
+  } else {
+    keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
+    keypad.setColor(NEOKEY_KEY_HORN, !running ? 0 : hornOn ? COLOR_HORN_ON : COLOR_HORN_OFF);
+    keypad.setColor(NEOKEY_KEY_HEADLIGHT, !running ? 0 : headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
+    keypad.setColor(NEOKEY_KEY_STOP, stopLit ? COLOR_STOP : 0);
+  }
+  keypad.show();
+#else
   // Power light stays on; it flashes quickly if the screen wasn't found.
   digitalWrite(PIN_LED_POWER, display.present() ? HIGH : ((millis() / 150) % 2));
   digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
-  digitalWrite(PIN_LED_DIRECTION, running);
-  digitalWrite(PIN_LED_HORN, running);
-  // STOP blinks while waiting for the slider to come back to zero.
-  bool waiting = lockReason != LockReason::None && slider.speed() != 0;
-  digitalWrite(PIN_LED_STOP, running && (waiting ? blink : true));
+  digitalWrite(PIN_LED_DIRECTION, state != AppState::Setup);
+  digitalWrite(PIN_LED_HORN, running && hornOn);
+  digitalWrite(PIN_LED_STOP, stopLit);
+#endif
 }
+
+// ---------------------------------------------------------------------------
+// NeoSlider lights
+//   Finding WiFi / the loco  - a blue light sweeps up and down
+//   Driving                  - a bar that fills with the speed, in the
+//                              direction colour (green forward, amber reverse);
+//                              the unlit part glows faintly
+//   Waiting for slider at 0  - red lights run down towards zero
+//   Setup                    - white bar showing the slider position
+// ---------------------------------------------------------------------------
+#if SLIDER_NEOSLIDER
+uint32_t scaleColor(uint32_t c, float f) {
+  f = constrain(f, 0.0f, 1.0f);
+  uint8_t r = ((c >> 16) & 0xFF) * f, g = ((c >> 8) & 0xFF) * f, b = (c & 0xFF) * f;
+  return (uint32_t(r) << 16) | (uint32_t(g) << 8) | b;
+}
+
+void barLights(uint32_t *px, uint32_t color, int step) {
+  const float glow = SLIDER_GLOW_PERCENT / 100.0f;
+  float level = step * float(NeoSliderBoard::PIXELS) / MAX_DCC_SPEED;
+  for (int i = 0; i < NeoSliderBoard::PIXELS; i++)
+    px[i] = scaleColor(color, glow + (1.0f - glow) * constrain(level - i, 0.0f, 1.0f));
+}
+
+void updateSliderLights() {
+  static unsigned long lastFrame = 0;
+  if (!sliderBoard.present() || millis() - lastFrame < 30)
+    return;
+  lastFrame = millis();
+  const int n = NeoSliderBoard::PIXELS;
+  uint32_t px[NeoSliderBoard::PIXELS] = {};
+  unsigned long t = millis();
+
+  switch (state) {
+  case AppState::Connecting: {
+    // Bounce from end to end once every 1.6 s.
+    float phase = (t % 1600) / 1600.0f;
+    float pos = (phase < 0.5f ? phase * 2 : (1 - phase) * 2) * (n - 1);
+    for (int i = 0; i < n; i++)
+      px[i] = scaleColor(COLOR_SLIDER_CONNECTING, 1.0f - fabsf(i - pos));
+    break;
+  }
+  case AppState::Running:
+    if (lockReason != LockReason::None && slider.speed() != 0) {
+      // A red light runs from the top down to zero, with a short tail.
+      int head = n - 1 - int((t / 150) % n);
+      px[head] = COLOR_STOP;
+      if (head + 1 < n)
+        px[head + 1] = scaleColor(COLOR_STOP, 0.25f);
+    } else {
+      barLights(px, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV, slider.speed());
+    }
+    break;
+  case AppState::Setup:
+    barLights(px, COLOR_SLIDER_SETUP, slider.speed());
+    break;
+  }
+  for (int i = 0; i < n; i++)
+    sliderBoard.setColor(SLIDER_LEDS_REVERSED ? n - 1 - i : i, px[i]);
+  sliderBoard.show();
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Arduino entry points
 // ---------------------------------------------------------------------------
 void setup() {
   // Light the power button first so it's obvious the press worked.
+#if BUTTONS_NEOKEY
+  pinMode(PIN_POWER_PIXEL_VCC, OUTPUT);
+  digitalWrite(PIN_POWER_PIXEL_VCC, HIGH);
+  delay(5);
+  powerPixel.begin();
+  powerPixel.setBrightness(KEY_BRIGHTNESS);
+  powerPixel.setPixelColor(0, COLOR_POWER);
+  powerPixel.show();
+#else
   pinMode(PIN_LED_POWER, OUTPUT);
   digitalWrite(PIN_LED_POWER, HIGH);
   for (uint8_t pin : {PIN_LED_HEADLIGHT, PIN_LED_DIRECTION, PIN_LED_HORN, PIN_LED_STOP}) {
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
   }
+#endif
 
   // The wake pin was configured as an RTC pin for deep sleep; hand it back.
   rtc_gpio_deinit(static_cast<gpio_num_t>(PIN_BTN_POWER));
@@ -603,8 +781,29 @@ void setup() {
   Wire.setClock(400000);
   scanI2C();
 
+  // Find the seesaw boards before starting any of them.
+#if SLIDER_NEOSLIDER
+  uint8_t sliderAddr = findSeesaw(PID_NEOSLIDER);
+#endif
+#if BUTTONS_NEOKEY
+  btnPower.begin();
+  uint8_t keyAddr = findSeesaw(PID_NEOKEY_1X4);
+  if (keyAddr && keypad.begin(keyAddr, KEY_BRIGHTNESS)) {
+    Serial.printf("NeoKey 1x4 at 0x%02X\n", keyAddr);
+    // Quick light check: each key flashes white in turn.
+    for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++) {
+      keypad.setColor(k, 0xFFFFFF);
+      keypad.show();
+      delay(90);
+      keypad.setColor(k, 0);
+    }
+    keypad.show();
+  } else
+    Serial.println("NeoKey 1x4 not found - check the STEMMA QT cable and that it isn't at the same address as the NeoSlider");
+#else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->begin();
+#endif
   // The press that woke us must not immediately count as "hold to power off".
   btnPower.suppressCurrentPress();
 
@@ -613,8 +812,15 @@ void setup() {
   display.showSplash(FIRMWARE_VERSION);
 
   battery.begin();
-  if (!wheel.begin(ANO_ADDRESS))
-    Serial.println("ANO encoder not found (setup mode unavailable)");
+#if SLIDER_NEOSLIDER
+  if (sliderAddr && sliderBoard.begin(sliderAddr, SLIDER_BRIGHTNESS))
+    Serial.printf("NeoSlider at 0x%02X\n", sliderAddr);
+  else
+    Serial.println("NeoSlider not found - check the STEMMA QT cable and that it isn't at the same address as the NeoKey 1x4");
+#else
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_SPEED_SLIDER, ADC_11db); // full 0-3.3 V range
+#endif
   slider.begin();
 
   prefs.begin("throttle", false);
@@ -637,17 +843,25 @@ void setup() {
 }
 
 void loop() {
+#if BUTTONS_NEOKEY
+  btnPower.update();
+  keypad.update();
+  btnDirection.update(keypad.isDown(NEOKEY_KEY_DIRECTION));
+  btnHorn.update(keypad.isDown(NEOKEY_KEY_HORN));
+  btnStop.update(keypad.isDown(NEOKEY_KEY_STOP));
+  btnHeadlight.update(keypad.isDown(NEOKEY_KEY_HEADLIGHT));
+#else
   for (Button *b : {&btnPower, &btnDirection, &btnHorn, &btnStop, &btnHeadlight})
     b->update();
+#endif
   slider.update();
-  wheel.update();
   battery.update();
 
   // Diagnostics: report the slider's raw reading on the serial monitor when
   // it moves. Use these numbers to set SLIDER_RAW_MIN / SLIDER_RAW_MAX.
   static int lastRawPrinted = -1000;
   static unsigned long lastRawPrintAt = 0;
-  if (abs(slider.raw() - lastRawPrinted) > 40 && millis() - lastRawPrintAt > 250) {
+  if (abs(slider.raw() - lastRawPrinted) > SLIDER_RAW_MAX / 100 && millis() - lastRawPrintAt > 250) {
     lastRawPrinted = slider.raw();
     lastRawPrintAt = millis();
     Serial.printf("Slider raw %4d -> speed %3d%s\n", slider.raw(), slider.speed(),
@@ -656,12 +870,12 @@ void loop() {
 
   // Anything a person does counts as activity for the idle timer.
   if (btnPower.isDown() || btnDirection.isDown() || btnHorn.isDown() || btnStop.isDown() || btnHeadlight.isDown() ||
-      slider.changed() || wheel.activity())
+      slider.changed())
     lastActivity = millis();
 
   // Power button: hold to switch off.
   if (btnPower.heldOnce(POWER_HOLD_MS))
-    powerDown("Goodbye!");
+    powerDown("Thanks for visiting!");
 
   if (millis() - lastActivity >= IDLE_TIMEOUT_MS)
     powerDown("Idle for 5 minutes");
@@ -671,15 +885,19 @@ void loop() {
   if (millis() > 10000 && battery.empty())
     powerDown("Batteries flat");
 
-  // Staff setup: hold the (covered) wheel's centre button.
-  if (state != AppState::Setup && wheel.present()) {
-    if (wheel.heldFor(NavWheel::Select) >= SETUP_HOLD_MS && !setupHoldConsumed) {
-      setupHoldConsumed = true;
+  // Staff setup: hold DIRECTION + STOP while switching on. Both keys must be
+  // down within SETUP_COMBO_WINDOW_MS of power-on and then held together for
+  // SETUP_HOLD_MS. After that window the combination does nothing, so guests
+  // pressing keys while driving can't open setup.
+  if (setupComboPossible && state != AppState::Setup) {
+    bool both = btnDirection.isDown() && btnStop.isDown();
+    if (both && min(btnDirection.heldFor(), btnStop.heldFor()) >= SETUP_HOLD_MS) {
+      setupComboPossible = false;
       enterSetup();
+    } else if (!both && millis() > SETUP_COMBO_WINDOW_MS) {
+      setupComboPossible = false;
     }
   }
-  if (!wheel.isDown(NavWheel::Select))
-    setupHoldConsumed = false;
 
   switch (state) {
   case AppState::Connecting:
@@ -694,8 +912,13 @@ void loop() {
   }
 
   updateLeds();
+#if SLIDER_NEOSLIDER
+  updateSliderLights();
+#endif
 
-  if (millis() - lastDraw >= 100) {
+  // Redraw 10 times a second, or 25 while the train animation is playing.
+  unsigned long drawEvery = (state == AppState::Connecting) ? 40 : 100;
+  if (millis() - lastDraw >= drawEvery) {
     lastDraw = millis();
     switch (state) {
     case AppState::Connecting:
