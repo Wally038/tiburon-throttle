@@ -9,18 +9,16 @@ Inspired by [DCCEXSimpleThrottle](https://github.com/peteGSX-Projects/DCCEXSimpl
 It uses the same [DCCEXProtocol](https://github.com/DCC-EX/DCCEXProtocol)
 library but is written from scratch around physical controls instead of menus.
 
-> **This is the `neokey-buttons` branch.** The guest buttons are low-profile
-> MX key switches on an Adafruit NeoKey 1x4 (one STEMMA QT cable, colour-lit
-> keys), and the power button is a single MX switch on a NeoKey socket
-> breakout. Behind the panel they need about 19 mm instead of 25–37 mm for the
-> 16 mm and metal buttons. There is **no ANO wheel** on this branch: staff
+> **Controls:** the guest buttons are low-profile MX key switches on an
+> Adafruit NeoKey 1x4 (one STEMMA QT cable, colour-lit keys), and the power
+> button is a single MX switch on a NeoKey socket breakout. Behind the panel
+> they need about 19 mm. Speed is set with an Adafruit **NeoSlider**, also on
+> STEMMA QT, whose four lights show the speed. There is no ANO wheel: staff
 > settings use a key combination and the four guest keys (see
-> [Setup](#setup-staff-only)). The original discrete illuminated buttons still
-> work with `BUTTONS_NEOKEY 0` in `myConfig.h` (see the `main` branch README
-> for that wiring); setup then uses the same combination on those buttons.
-> The speed control is an Adafruit **NeoSlider**, also on STEMMA QT, whose
-> four lights show the speed (`SLIDER_NEOSLIDER 0` goes back to the plain
-> slide pot on "A5").
+> [Setup](#setup-staff-only)). The earlier hardware (16 mm illuminated
+> buttons, plain slide pot on "A5") still works with `BUTTONS_NEOKEY 0` and
+> `SLIDER_NEOSLIDER 0` in `myConfig.h`; its wiring is in the README at
+> commit `e28bbb3`.
 
 ## Features
 
@@ -99,8 +97,9 @@ Keys from left to right are DIRECTION, HORN, HEADLIGHT, STOP; change the
 order with `NEOKEY_KEY_DIRECTION` etc. in `myConfig.h`. While driving,
 HORN is red, turning green while the horn sounds; HEADLIGHT is red while
 the headlight is off and yellow while it's on; STOP lights red while pressed
-and then flashes until the slider is back at 0. DIRECTION is always lit while the throttle is
-on: green for forward, amber for reverse. At power-on each key flashes white
+and then flashes until the slider is back at 0. DIRECTION is always lit while driving: green
+for forward, amber for reverse. While the throttle is still finding WiFi
+and the loco, only the power key is lit. At power-on each key flashes white
 in turn as a quick check that the lights work. Colours and brightness are set in `config.h` (`COLOR_...`,
 `KEY_BRIGHTNESS`). If the board isn't found, the guest screen shows "Button
 board not found".

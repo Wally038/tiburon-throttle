@@ -632,7 +632,7 @@ void scanI2C() {
 // Button LEDs
 // ---------------------------------------------------------------------------
 // Guest key lights while driving:
-//   DIRECTION  green = forward, amber = reverse
+//   DIRECTION  green = forward, amber = reverse (dark while connecting)
 //   HORN       red while silent, green while the horn sounds
 //   HEADLIGHT  red while off, yellow while on
 //   STOP       lit while pressed, then flashing until the slider is back at 0
@@ -662,7 +662,9 @@ void updateLeds() {
     for (uint8_t k = 0; k < NeoKeyPad::KEYS; k++)
       keypad.setColor(k, blink ? 0xFFFFFF : 0);
   } else {
-    keypad.setColor(NEOKEY_KEY_DIRECTION, direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
+    // While finding WiFi / the loco the guest keys stay dark; only the power
+    // key is lit.
+    keypad.setColor(NEOKEY_KEY_DIRECTION, !running ? 0 : direction == Forward ? COLOR_DIRECTION_FWD : COLOR_DIRECTION_REV);
     keypad.setColor(NEOKEY_KEY_HORN, !running ? 0 : hornOn ? COLOR_HORN_ON : COLOR_HORN_OFF);
     keypad.setColor(NEOKEY_KEY_HEADLIGHT, !running ? 0 : headlightOn ? COLOR_HEADLIGHT_ON : COLOR_HEADLIGHT_OFF);
     keypad.setColor(NEOKEY_KEY_STOP, stopLit ? COLOR_STOP : 0);
@@ -672,7 +674,7 @@ void updateLeds() {
   // Power light stays on; it flashes quickly if the screen wasn't found.
   digitalWrite(PIN_LED_POWER, display.present() ? HIGH : ((millis() / 150) % 2));
   digitalWrite(PIN_LED_HEADLIGHT, running && headlightOn);
-  digitalWrite(PIN_LED_DIRECTION, state != AppState::Setup);
+  digitalWrite(PIN_LED_DIRECTION, running);
   digitalWrite(PIN_LED_HORN, running && hornOn);
   digitalWrite(PIN_LED_STOP, stopLit);
 #endif
